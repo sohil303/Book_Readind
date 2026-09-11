@@ -1,0 +1,72 @@
+package com.example.book_readind
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButton
+
+data class FavoriteBookItem(
+    val bookId: String,
+    val title: String,
+    val author: String,
+    val rating: Double,
+    val category: String,
+    val coverResId: Int,
+    var isFavorite: Boolean = true
+)
+
+class FavoritesAdapter(
+    private val favoriteList: MutableList<FavoriteBookItem>,
+    private val onBookClick: (FavoriteBookItem) -> Unit,
+    private val onReadNowClick: (FavoriteBookItem) -> Unit,
+    private val onHeartClick: (FavoriteBookItem, Int) -> Unit
+) : RecyclerView.Adapter<FavoritesAdapter.FavoriteViewHolder>() {
+
+    class FavoriteViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val imgFavCover: ImageView = itemView.findViewById(R.id.imgFavCover)
+        val tvFavTitle: TextView = itemView.findViewById(R.id.tvFavTitle)
+        val tvFavAuthor: TextView = itemView.findViewById(R.id.tvFavAuthor)
+        val tvFavRating: TextView = itemView.findViewById(R.id.tvFavRating)
+        val tvFavCategory: TextView = itemView.findViewById(R.id.tvFavCategory)
+        val btnFavReadNow: MaterialButton = itemView.findViewById(R.id.btnFavReadNow)
+        val btnFavHeart: ImageView = itemView.findViewById(R.id.btnFavHeart)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FavoriteViewHolder {
+        val view = LayoutInflater.from(parent.context)
+            .inflate(R.layout.item_favorite_book, parent, false)
+        return FavoriteViewHolder(view)
+    }
+
+    override fun onBindViewHolder(holder: FavoriteViewHolder, position: Int) {
+        val item = favoriteList[position]
+        holder.imgFavCover.setImageResource(item.coverResId)
+        holder.tvFavTitle.text = item.title
+        holder.tvFavAuthor.text = item.author
+        holder.tvFavRating.text = item.rating.toString()
+        holder.tvFavCategory.text = item.category
+
+        if (item.isFavorite) {
+            holder.btnFavHeart.setImageResource(R.drawable.ic_heart_filled_red)
+        } else {
+            holder.btnFavHeart.setImageResource(R.drawable.ic_favorites)
+        }
+
+        holder.itemView.setOnClickListener {
+            onBookClick(item)
+        }
+
+        holder.btnFavReadNow.setOnClickListener {
+            onReadNowClick(item)
+        }
+
+        holder.btnFavHeart.setOnClickListener {
+            onHeartClick(item, holder.bindingAdapterPosition)
+        }
+    }
+
+    override fun getItemCount(): Int = favoriteList.size
+}
