@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 
@@ -22,6 +23,17 @@ class EditProfileActivity : AppCompatActivity() {
     private lateinit var etEditEmail: TextInputEditText
     private lateinit var etEditBio: TextInputEditText
     private lateinit var btnSaveProfile: MaterialButton
+
+    private val pickAvatarLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        uri?.let {
+            val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+            sp.edit().putString("userAvatarUri", it.toString()).apply()
+            findViewById<ImageView>(R.id.imgEditAvatar).setImageURI(it)
+            Toast.makeText(this, "Profile picture updated", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +72,15 @@ class EditProfileActivity : AppCompatActivity() {
         etEditName.setText(name)
         etEditEmail.setText(email)
         etEditBio.setText(bio)
+
+        val avatarUriStr = sp.getString("userAvatarUri", null)
+        if (!avatarUriStr.isNullOrEmpty()) {
+            try {
+                findViewById<ImageView>(R.id.imgEditAvatar).setImageURI(android.net.Uri.parse(avatarUriStr))
+            } catch (_: Exception) {
+                // Ignore parsing errors, keep default image
+            }
+        }
     }
 
     private fun setupListeners() {
@@ -68,7 +89,7 @@ class EditProfileActivity : AppCompatActivity() {
         }
 
         btnChangeAvatarPhoto.setOnClickListener {
-            Toast.makeText(this, "Profile picture updated", Toast.LENGTH_SHORT).show()
+            pickAvatarLauncher.launch("image/*")
         }
 
         val saveAction = View.OnClickListener {

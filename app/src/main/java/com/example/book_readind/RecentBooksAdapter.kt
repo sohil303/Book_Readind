@@ -40,7 +40,10 @@ class RecentBooksAdapter(
         holder.tvBadgeNew.visibility = if (isCustomOrRecent) View.VISIBLE else View.GONE
 
         holder.itemView.setOnClickListener {
-            onItemClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onItemClick(bookList[pos])
+            }
         }
     }
 

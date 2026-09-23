@@ -10,6 +10,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
@@ -36,7 +37,7 @@ class BookDetailActivity : AppCompatActivity() {
 
     private var isExpanded = false
     private var isFavorited = false
-    private var currentBook: BookModel = BookRepository.books.first()
+    private lateinit var currentBook: BookModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,7 +86,7 @@ class BookDetailActivity : AppCompatActivity() {
         } else if (titleExtra.isNotEmpty()) {
             BookRepository.getBookByTitle(titleExtra)
         } else {
-            BookRepository.books.first()
+            BookRepository.getBookById("")
         }
 
         val imgCover: ImageView = findViewById(R.id.imgBookCover)
@@ -100,6 +101,25 @@ class BookDetailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvMetricSize).text = currentBook.fileSize
 
         tvBookDescription.text = currentBook.description
+
+        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
+        val savedIds = sp.getStringSet("favorite_ids", emptySet()) ?: emptySet()
+        isFavorited = savedIds.contains(currentBook.id)
+        updateFavoriteUI()
+    }
+
+    private fun updateFavoriteUI() {
+        if (isFavorited) {
+            imgFavoriteHeart.setImageResource(R.drawable.ic_heart_filled_red)
+            imgFavoriteHeart.clearColorFilter()
+            btnFavorite.setCardBackgroundColor(ContextCompat.getColor(this, R.color.favorite_red_light))
+            btnFavorite.strokeColor = ContextCompat.getColor(this, R.color.favorite_red)
+        } else {
+            imgFavoriteHeart.setImageResource(R.drawable.ic_favorites)
+            imgFavoriteHeart.setColorFilter(ContextCompat.getColor(this, R.color.favorite_red))
+            btnFavorite.setCardBackgroundColor(ContextCompat.getColor(this, R.color.white))
+            btnFavorite.strokeColor = ContextCompat.getColor(this, R.color.favorite_red)
+        }
     }
 
     private fun setupListeners() {
@@ -134,15 +154,17 @@ class BookDetailActivity : AppCompatActivity() {
         // Favorite Toggle
         btnFavorite.setOnClickListener {
             isFavorited = !isFavorited
+            val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
+            val savedIds = sp.getStringSet("favorite_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
             if (isFavorited) {
-                imgFavoriteHeart.setImageResource(R.drawable.ic_favorites)
-                imgFavoriteHeart.setColorFilter(getColor(R.color.primary_blue))
+                savedIds.add(currentBook.id)
                 Toast.makeText(this, "Added to Favorites", Toast.LENGTH_SHORT).show()
             } else {
-                imgFavoriteHeart.setImageResource(R.drawable.ic_favorites)
-                imgFavoriteHeart.setColorFilter(getColor(R.color.text_secondary))
+                savedIds.remove(currentBook.id)
                 Toast.makeText(this, "Removed from Favorites", Toast.LENGTH_SHORT).show()
             }
+            sp.edit().putStringSet("favorite_ids", savedIds).apply()
+            updateFavoriteUI()
         }
 
         // Bottom Navigation

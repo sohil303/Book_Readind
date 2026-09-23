@@ -201,11 +201,14 @@ class RegisterActivity : AppCompatActivity() {
             .putString("userName", fullName)
             .putString("userEmail", email)
             .putString("userPassword", password)
-            .putBoolean("isLoggedIn", true)
+            .putBoolean("isLoggedIn", false) // Ensure user is not logged in automatically
             .apply()
 
-        // Redirect to Dashboard Activity
-        val intent = Intent(this, DashboardActivity::class.java)
+        android.widget.Toast.makeText(this, "Registration Successful! Please login.", android.widget.Toast.LENGTH_SHORT).show()
+
+        // Redirect to Login Activity
+        val intent = Intent(this, LoginActivity::class.java)
+        intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         startActivity(intent)
         finish()
     }

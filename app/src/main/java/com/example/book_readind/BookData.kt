@@ -1159,12 +1159,12 @@ object BookRepository {
     fun getBookById(id: String): BookModel {
         return books.find { it.id.equals(id, ignoreCase = true) }
             ?: books.find { it.title.contains(id, ignoreCase = true) }
-            ?: books.first()
+            ?: defaultBooks.first()
     }
 
     fun getBookByTitle(title: String): BookModel {
         return books.find { it.title.equals(title, ignoreCase = true) }
             ?: books.find { it.title.contains(title, ignoreCase = true) }
-            ?: books.first()
+            ?: defaultBooks.first()
     }
 }

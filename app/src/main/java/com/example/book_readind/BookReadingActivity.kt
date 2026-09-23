@@ -46,7 +46,7 @@ class BookReadingActivity : AppCompatActivity() {
     private lateinit var navFavorites: LinearLayout
     private lateinit var navProfile: LinearLayout
 
-    private var currentBook: BookModel = BookRepository.books.first()
+    private lateinit var currentBook: BookModel
     private var pageIndex = 0
     private var isBookmarked = false
     private var fontSizeLevel = 0 // 0: Normal, 1: Medium, 2: Large
@@ -108,7 +108,7 @@ class BookReadingActivity : AppCompatActivity() {
         } else if (titleExtra.isNotEmpty()) {
             BookRepository.getBookByTitle(titleExtra)
         } else {
-            BookRepository.books.first()
+            BookRepository.getBookById("")
         }
 
         tvReaderBookTitle.text = currentBook.title

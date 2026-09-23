@@ -1,5 +1,6 @@
 package com.example.book_readind
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -114,8 +115,12 @@ class CategoryBooksActivity : AppCompatActivity() {
             rvCategoryBooks.visibility = View.VISIBLE
         }
 
+        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
+        val initialFavorites = sp.getStringSet("favorite_ids", emptySet()) ?: emptySet()
+
         adapter = CategoryBooksAdapter(
             books = books,
+            initialFavorites = initialFavorites,
             onBookClick = { book ->
                 val intent = Intent(this, BookDetailActivity::class.java)
                 intent.putExtra("book_id", book.id)
@@ -129,6 +134,14 @@ class CategoryBooksActivity : AppCompatActivity() {
                 startActivity(intent)
             },
             onFavoriteToggle = { book, isFav ->
+                val prefs = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
+                val savedIds = prefs.getStringSet("favorite_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+                if (isFav) {
+                    savedIds.add(book.id)
+                } else {
+                    savedIds.remove(book.id)
+                }
+                prefs.edit().putStringSet("favorite_ids", savedIds).apply()
                 val msg = if (isFav) "Added '${book.title}' to Favorites" else "Removed '${book.title}' from Favorites"
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }

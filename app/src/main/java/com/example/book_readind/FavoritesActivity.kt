@@ -58,9 +58,14 @@ class FavoritesActivity : AppCompatActivity() {
         }
 
         initViews()
-        initData()
+        loadFavorites()
         setupRecyclerView()
         setupListeners()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadFavorites()
     }
 
     private fun initViews() {
@@ -85,53 +90,41 @@ class FavoritesActivity : AppCompatActivity() {
         navProfile = findViewById(R.id.navProfile)
     }
 
-    private fun initData() {
+    private fun loadFavorites() {
+        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
+        val savedIds = sp.getStringSet("favorite_ids", emptySet()) ?: emptySet()
+        
         favoriteBooks.clear()
-        favoriteBooks.add(
-            FavoriteBookItem(
-                bookId = "great_gatsby",
-                title = "The Great Gatsby",
-                author = "F. Scott Fitzgerald",
-                rating = 4.8,
-                category = "Classic",
-                coverResId = R.drawable.book_cover_detail,
-                isFavorite = true
-            )
-        )
-        favoriteBooks.add(
-            FavoriteBookItem(
-                bookId = "project_hail_mary",
-                title = "Project Hail Mary",
-                author = "Andy Weir",
-                rating = 4.9,
-                category = "Sci-Fi",
-                coverResId = R.drawable.book_cover_project_hail_mary,
-                isFavorite = true
-            )
-        )
-        favoriteBooks.add(
-            FavoriteBookItem(
-                bookId = "atomic_habits",
-                title = "Atomic Habits",
-                author = "James Clear",
-                rating = 4.7,
-                category = "Self-Help",
-                coverResId = R.drawable.book_cover_atomic_habits,
-                isFavorite = true
-            )
-        )
-        favoriteBooks.add(
-            FavoriteBookItem(
-                bookId = "the_silent_patient",
-                title = "The Silent Patient",
-                author = "Alex Michaelides",
-                rating = 4.6,
-                category = "Thriller",
-                coverResId = R.drawable.book_cover_silent_echo,
-                isFavorite = true
-            )
-        )
+        BookRepository.loadCustomBooks(this)
+        
+        val allBooks = BookRepository.activeBooks
+        for (book in allBooks) {
+            if (savedIds.contains(book.id)) {
+                val category = book.genres.firstOrNull() ?: "General"
+                favoriteBooks.add(
+                    FavoriteBookItem(
+                        bookId = book.id,
+                        title = book.title,
+                        author = book.author,
+                        rating = book.rating,
+                        category = category,
+                        coverResId = book.coverResId,
+                        isFavorite = true
+                    )
+                )
+            }
+        }
+        
         tvSavedCount.text = "${favoriteBooks.size} Saved Books"
+        if (::favoritesAdapter.isInitialized) {
+            favoritesAdapter.notifyDataSetChanged()
+        }
+    }
+
+    private fun saveFavorites() {
+        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
+        val activeIds = favoriteBooks.filter { it.isFavorite }.map { it.bookId }.toSet()
+        sp.edit().putStringSet("favorite_ids", activeIds).apply()
     }
 
     private fun setupRecyclerView() {
@@ -152,6 +145,7 @@ class FavoritesActivity : AppCompatActivity() {
             onHeartClick = { book, position ->
                 book.isFavorite = !book.isFavorite
                 favoritesAdapter.notifyItemChanged(position)
+                saveFavorites()
                 val msg = if (book.isFavorite) "Added to favorites" else "Removed from favorites"
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                 val activeCount = favoriteBooks.count { it.isFavorite }

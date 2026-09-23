@@ -94,16 +94,18 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // Dark Mode Toggle
-        switchDarkMode.setOnCheckedChangeListener { _, isChecked ->
-            val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-            sp.edit().putBoolean("isDarkMode", isChecked).apply()
+        switchDarkMode.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (buttonView.isPressed) {
+                val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+                sp.edit().putBoolean("isDarkMode", isChecked).apply()
 
-            if (isChecked) {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-                Toast.makeText(this, "Dark Mode Enabled", Toast.LENGTH_SHORT).show()
-            } else {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-                Toast.makeText(this, "Dark Mode Disabled", Toast.LENGTH_SHORT).show()
+                if (isChecked) {
+                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+                    Toast.makeText(this, "Dark Mode Enabled", Toast.LENGTH_SHORT).show()
+                } else {
+                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+                    Toast.makeText(this, "Dark Mode Disabled", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 

@@ -68,23 +68,38 @@ class AdminBooksAdapter(
         }
 
         holder.tvStatusBadge.setOnClickListener {
-            onStatusToggleClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onStatusToggleClick(bookList[pos])
+            }
         }
 
         holder.btnEditBook.setOnClickListener {
-            onEditClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onEditClick(bookList[pos])
+            }
         }
 
         holder.btnDeleteBook.setOnClickListener {
-            onDeleteClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onDeleteClick(bookList[pos])
+            }
         }
 
         holder.itemView.setOnClickListener {
-            onItemClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onItemClick(bookList[pos])
+            }
         }
 
         holder.btnBookOptions.setOnClickListener {
-            onOptionsClick(book, it)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onOptionsClick(bookList[pos], it)
+            }
         }
     }
 

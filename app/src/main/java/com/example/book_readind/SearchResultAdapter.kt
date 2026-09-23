@@ -75,18 +75,25 @@ class SearchResultAdapter(
         }
 
         holder.itemView.setOnClickListener {
-            onItemClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onItemClick(bookList[pos])
+            }
         }
 
         holder.btnBookmark.setOnClickListener {
-            val willBookmark = !favoriteBookIds.contains(book.id)
-            if (willBookmark) {
-                favoriteBookIds.add(book.id)
-            } else {
-                favoriteBookIds.remove(book.id)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                val currentBook = bookList[pos]
+                val willBookmark = !favoriteBookIds.contains(currentBook.id)
+                if (willBookmark) {
+                    favoriteBookIds.add(currentBook.id)
+                } else {
+                    favoriteBookIds.remove(currentBook.id)
+                }
+                notifyItemChanged(pos)
+                onBookmarkClick(currentBook, willBookmark)
             }
-            notifyItemChanged(position)
-            onBookmarkClick(book, willBookmark)
         }
     }
 

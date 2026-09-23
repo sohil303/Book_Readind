@@ -56,15 +56,24 @@ class FavoritesAdapter(
         }
 
         holder.itemView.setOnClickListener {
-            onBookClick(item)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < favoriteList.size) {
+                onBookClick(favoriteList[pos])
+            }
         }
 
         holder.btnFavReadNow.setOnClickListener {
-            onReadNowClick(item)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < favoriteList.size) {
+                onReadNowClick(favoriteList[pos])
+            }
         }
 
         holder.btnFavHeart.setOnClickListener {
-            onHeartClick(item, holder.bindingAdapterPosition)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < favoriteList.size) {
+                onHeartClick(favoriteList[pos], pos)
+            }
         }
     }
 

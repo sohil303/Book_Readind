@@ -215,7 +215,7 @@
 
                 <View
                     android:layout_width="1dp"
-                    android:layout_height=" match_parent"
+                    android:layout_height="match_parent"
                     android:background="#E2E8F0" />
 
                 <!-- Language -->
@@ -408,7 +408,7 @@
             app:cardBackgroundColor="#FFFFFF"
             app:cardCornerRadius="14dp"
             app:cardElevation="1dp"
-            app:strokeColor="@color/primary_blue"
+            app:strokeColor="@color/favorite_red"
             app:strokeWidth="1.5dp">
 
             <ImageView
@@ -418,7 +418,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="Favorite"
                 android:src="@drawable/ic_favorites"
-                app:tint="@color/primary_blue" />
+                app:tint="@color/favorite_red" />
         </com.google.android.material.card.MaterialCardView>
 
     </LinearLayout>

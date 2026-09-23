@@ -13,12 +13,13 @@ import com.google.android.material.button.MaterialButton
 
 class CategoryBooksAdapter(
     private var books: List<BookModel>,
+    initialFavorites: Set<String>,
     private val onBookClick: (BookModel) -> Unit,
     private val onReadNowClick: (BookModel) -> Unit,
     private val onFavoriteToggle: (BookModel, Boolean) -> Unit
 ) : RecyclerView.Adapter<CategoryBooksAdapter.CategoryBookViewHolder>() {
 
-    private val favoriteSet = mutableSetOf<String>()
+    private val favoriteSet = mutableSetOf<String>().apply { addAll(initialFavorites) }
 
     fun updateData(newBooks: List<BookModel>) {
         this.books = newBooks
@@ -60,22 +61,32 @@ class CategoryBooksAdapter(
             updateHeartUI(isFav)
 
             cardCategoryBook.setOnClickListener {
-                onBookClick(book)
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && pos < books.size) {
+                    onBookClick(books[pos])
+                }
             }
 
             btnReadNow.setOnClickListener {
-                onReadNowClick(book)
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && pos < books.size) {
+                    onReadNowClick(books[pos])
+                }
             }
 
             btnFavoriteHeart.setOnClickListener {
-                val newFav = !favoriteSet.contains(book.id)
-                if (newFav) {
-                    favoriteSet.add(book.id)
-                } else {
-                    favoriteSet.remove(book.id)
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION && pos < books.size) {
+                    val currentBook = books[pos]
+                    val newFav = !favoriteSet.contains(currentBook.id)
+                    if (newFav) {
+                        favoriteSet.add(currentBook.id)
+                    } else {
+                        favoriteSet.remove(currentBook.id)
+                    }
+                    updateHeartUI(newFav)
+                    onFavoriteToggle(currentBook, newFav)
                 }
-                updateHeartUI(newFav)
-                onFavoriteToggle(book, newFav)
             }
         }
 

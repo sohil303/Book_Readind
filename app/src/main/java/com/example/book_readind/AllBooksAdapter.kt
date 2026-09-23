@@ -31,7 +31,10 @@ class AllBooksAdapter(
         holder.tvBookAuthor.text = book.author
 
         holder.itemView.setOnClickListener {
-            onItemClick(book)
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos < bookList.size) {
+                onItemClick(bookList[pos])
+            }
         }
     }
 
