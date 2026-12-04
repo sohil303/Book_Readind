@@ -18,9 +18,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doOnTextChanged
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.BookFirebaseRepository
 import com.google.android.material.button.MaterialButton
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class AdminBooksActivity : AppCompatActivity() {
 
@@ -31,9 +36,12 @@ class AdminBooksActivity : AppCompatActivity() {
     private lateinit var btnAddBook: MaterialButton
 
     private lateinit var chipAll: TextView
-    private lateinit var chipFiction: TextView
-    private lateinit var chipNonFiction: TextView
-    private lateinit var chipSciFi: TextView
+    private lateinit var chipProgramming: TextView
+    private lateinit var chipNovels: TextView
+    private lateinit var chipScience: TextView
+    private lateinit var chipHistory: TextView
+    private lateinit var chipBusiness: TextView
+    private lateinit var chipAi: TextView
 
     private lateinit var rvAdminBooks: RecyclerView
     private lateinit var tvNoBooksFound: TextView
@@ -71,14 +79,20 @@ class AdminBooksActivity : AppCompatActivity() {
         }
 
         initViews()
+        NavigationDrawerHelper.setupDrawerHeader(this, true)
         setupRecyclerView()
         setupListeners()
+        setupRealtimeBooks()
+
+        val initialFilter = intent.getStringExtra("filter_category")
+        if (!initialFilter.isNullOrEmpty()) {
+            selectCategoryChip(initialFilter)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        // Reload books when returning from AddBookActivity
-        loadBooks()
+        NavigationDrawerHelper.setupDrawerHeader(this, true)
     }
 
     private fun initViews() {
@@ -89,9 +103,12 @@ class AdminBooksActivity : AppCompatActivity() {
         btnAddBook = findViewById(R.id.btnAddBook)
 
         chipAll = findViewById(R.id.chipAll)
-        chipFiction = findViewById(R.id.chipFiction)
-        chipNonFiction = findViewById(R.id.chipNonFiction)
-        chipSciFi = findViewById(R.id.chipSciFi)
+        chipProgramming = findViewById(R.id.chipProgramming)
+        chipNovels = findViewById(R.id.chipNovels)
+        chipScience = findViewById(R.id.chipScience)
+        chipHistory = findViewById(R.id.chipHistory)
+        chipBusiness = findViewById(R.id.chipBusiness)
+        chipAi = findViewById(R.id.chipAi)
 
         rvAdminBooks = findViewById(R.id.rvAdminBooks)
         tvNoBooksFound = findViewById(R.id.tvNoBooksFound)
@@ -101,7 +118,6 @@ class AdminBooksActivity : AppCompatActivity() {
         adminNavCategories = findViewById(R.id.adminNavCategories)
         adminNavProfile = findViewById(R.id.adminNavProfile)
 
-        // Drawer
         itemDrawerLibrary = findViewById(R.id.itemDrawerLibrary)
         itemDrawerDownloads = findViewById(R.id.itemDrawerDownloads)
         itemDrawerHistory = findViewById(R.id.itemDrawerHistory)
@@ -118,6 +134,7 @@ class AdminBooksActivity : AppCompatActivity() {
                 val intent = Intent(this, BookDetailActivity::class.java)
                 intent.putExtra("book_id", book.id)
                 intent.putExtra("book_title", book.title)
+                intent.putExtra("is_admin", true)
                 startActivity(intent)
             },
             onEditClick = { book ->
@@ -136,27 +153,26 @@ class AdminBooksActivity : AppCompatActivity() {
         rvAdminBooks.adapter = adminBooksAdapter
     }
 
-    private fun loadBooks() {
-        BookRepository.loadCustomBooks(this)
-        allAdminBooks = BookRepository.books
-        applyFilter()
+    private fun setupRealtimeBooks() {
+        lifecycleScope.launch {
+            BookFirebaseRepository.getAllBooksLive().collectLatest { firebaseBooks ->
+                BookRepository.syncWithFirebaseBooks(firebaseBooks)
+                allAdminBooks = BookRepository.books
+                applyFilter()
+            }
+        }
     }
 
     private fun applyFilter() {
         var filtered = allAdminBooks
 
-        // Apply Category Filter
         if (currentFilterCategory != "All") {
             val filter = currentFilterCategory.lowercase()
             filtered = filtered.filter { book ->
-                book.genres.any { it.lowercase().contains(filter) } ||
-                (filter == "fiction" && (book.genres.any { it.contains("fiction", ignoreCase = true) || it.contains("novel", ignoreCase = true) })) ||
-                (filter == "non-fiction" && (book.genres.any { it.contains("business", ignoreCase = true) || it.contains("programming", ignoreCase = true) || it.contains("history", ignoreCase = true) })) ||
-                (filter == "sci-fi" && (book.genres.any { it.contains("sci", ignoreCase = true) || it.contains("ai", ignoreCase = true) }))
+                book.genres.any { it.lowercase().contains(filter) }
             }
         }
 
-        // Apply Search Query
         if (currentSearchQuery.isNotEmpty()) {
             val q = currentSearchQuery.lowercase().trim()
             filtered = filtered.filter { book ->
@@ -177,6 +193,31 @@ class AdminBooksActivity : AppCompatActivity() {
         }
     }
 
+    private fun getChipPairs(): List<Pair<TextView, String>> {
+        return listOf(
+            chipAll to "All",
+            chipProgramming to "Programming",
+            chipNovels to "Novels",
+            chipScience to "Science",
+            chipHistory to "History",
+            chipBusiness to "Business",
+            chipAi to "AI"
+        )
+    }
+
+    private fun selectCategoryChip(cat: String) {
+        val chipPairs = getChipPairs()
+        val matchingPair = chipPairs.firstOrNull { it.second.equals(cat, ignoreCase = true) } ?: (chipAll to "All")
+        chipPairs.forEach { (c, _) ->
+            c.setBackgroundResource(R.drawable.bg_admin_chip_inactive)
+            c.setTextColor(Color.parseColor("#475569"))
+        }
+        matchingPair.first.setBackgroundResource(R.drawable.bg_admin_chip_active)
+        matchingPair.first.setTextColor(Color.WHITE)
+        currentFilterCategory = matchingPair.second
+        applyFilter()
+    }
+
     private fun setupListeners() {
         btnAdminMenu.setOnClickListener {
             if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
@@ -187,43 +228,26 @@ class AdminBooksActivity : AppCompatActivity() {
         }
 
         btnAdminNotifications.setOnClickListener {
-            Toast.makeText(this, "BookAdmin: All books active and available in library.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "BookAdmin: All books synced with Firestore.", Toast.LENGTH_SHORT).show()
         }
 
-        // Launch Add Book Activity!
         btnAddBook.setOnClickListener {
             val intent = Intent(this, AddBookActivity::class.java)
             startActivity(intent)
         }
 
-        // Search text watcher
         etSearchBooks.doOnTextChanged { text, _, _, _ ->
             currentSearchQuery = text?.toString().orEmpty()
             applyFilter()
         }
 
-        // Chip Clicks
-        val chipPairs = listOf(
-            chipAll to "All",
-            chipFiction to "Fiction",
-            chipNonFiction to "Non-Fiction",
-            chipSciFi to "Sci-Fi"
-        )
-
+        val chipPairs = getChipPairs()
         chipPairs.forEach { (chip, cat) ->
             chip.setOnClickListener {
-                chipPairs.forEach { (c, _) ->
-                    c.setBackgroundResource(R.drawable.bg_admin_chip_inactive)
-                    c.setTextColor(Color.parseColor("#475569"))
-                }
-                chip.setBackgroundResource(R.drawable.bg_admin_chip_active)
-                chip.setTextColor(Color.WHITE)
-                currentFilterCategory = cat
-                applyFilter()
+                selectCategoryChip(cat)
             }
         }
 
-        // Bottom Navigation
         adminNavDashboard.setOnClickListener {
             val intent = Intent(this, AdminDashboardActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -242,7 +266,6 @@ class AdminBooksActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         adminNavProfile.setOnClickListener {
@@ -250,10 +273,17 @@ class AdminBooksActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
-        // Drawer items
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val intent = Intent(this@AdminBooksActivity, AdminDashboardActivity::class.java)
+                intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                startActivity(intent)
+                finish()
+            }
+        })
+
         itemDrawerLibrary.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             startActivity(Intent(this, MyLibraryActivity::class.java))
@@ -281,8 +311,7 @@ class AdminBooksActivity : AppCompatActivity() {
 
         itemDrawerLogout.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
-            val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-            sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
+            com.example.book_readind.firebase.AuthRepository.logout(this)
             val intent = Intent(this, LoginActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             startActivity(intent)
@@ -298,14 +327,23 @@ class AdminBooksActivity : AppCompatActivity() {
 
     private fun toggleBookStatus(book: BookModel) {
         val newStatus = if (book.status.equals("Active", ignoreCase = true)) "Inactive" else "Active"
-        BookRepository.updateBookStatus(this, book.id, newStatus)
-        Toast.makeText(this, "'${book.title}' is now $newStatus", Toast.LENGTH_SHORT).show()
-        loadBooks()
+        lifecycleScope.launch {
+            val result = BookFirebaseRepository.updateBookStatus(book.id, newStatus)
+            result.fold(
+                onSuccess = {
+                    val message = "Book '${book.title}' is now $newStatus"
+                    Toast.makeText(this@AdminBooksActivity, message, Toast.LENGTH_SHORT).show()
+                },
+                onFailure = { err ->
+                    Toast.makeText(this@AdminBooksActivity, err.localizedMessage, Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
     }
 
     private fun showBookOptionsMenu(book: BookModel) {
         val statusAction = if (book.status.equals("Active", ignoreCase = true)) "Mark as Inactive" else "Mark as Active"
-        val options = arrayOf("Edit Book", statusAction, "Delete Book", "Preview / Read Book", "View Book Details")
+        val options = arrayOf("Edit Book", statusAction, "Delete Book", "Preview Book")
         AlertDialog.Builder(this)
             .setTitle(book.title)
             .setItems(options) { _, which ->
@@ -317,12 +355,7 @@ class AdminBooksActivity : AppCompatActivity() {
                         val intent = Intent(this, BookReadingActivity::class.java)
                         intent.putExtra("book_id", book.id)
                         intent.putExtra("book_title", book.title)
-                        startActivity(intent)
-                    }
-                    4 -> {
-                        val intent = Intent(this, BookDetailActivity::class.java)
-                        intent.putExtra("book_id", book.id)
-                        intent.putExtra("book_title", book.title)
+                        intent.putExtra("book_pdf_uri", book.pdfUri ?: "")
                         startActivity(intent)
                     }
                 }
@@ -333,11 +366,19 @@ class AdminBooksActivity : AppCompatActivity() {
     private fun confirmDeleteBook(book: BookModel) {
         AlertDialog.Builder(this)
             .setTitle("Delete Book")
-            .setMessage("Are you sure you want to remove '${book.title}' from the catalog?")
+            .setMessage("Are you sure you want to permanently delete '${book.title}' from Firebase?")
             .setPositiveButton("Delete") { _, _ ->
-                BookRepository.deleteBook(this, book.id)
-                Toast.makeText(this, "'${book.title}' deleted successfully", Toast.LENGTH_SHORT).show()
-                loadBooks()
+                lifecycleScope.launch {
+                    val result = BookFirebaseRepository.deleteBook(book.id)
+                    result.fold(
+                        onSuccess = {
+                            Toast.makeText(this@AdminBooksActivity, "'${book.title}' deleted from Firebase", Toast.LENGTH_SHORT).show()
+                        },
+                        onFailure = { err ->
+                            Toast.makeText(this@AdminBooksActivity, err.localizedMessage, Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
             }
             .setNegativeButton("Cancel", null)
             .show()

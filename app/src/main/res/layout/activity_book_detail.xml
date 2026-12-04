@@ -323,12 +323,14 @@
 
                 <!-- Genre Tags -->
                 <LinearLayout
+                    android:id="@+id/layoutGenreTags"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/tvGenre1"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:background="@drawable/bg_genre_chip"
@@ -340,6 +342,7 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvGenre2"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
@@ -352,6 +355,7 @@
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvGenre3"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="10dp"
@@ -363,6 +367,102 @@
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <!-- User Rating Section Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardRateBook"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    app:cardBackgroundColor="#FFFFFF"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="#E2E8F0"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Rate this Book"
+                            android:textColor="#0F172A"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvUserRatingStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Tap stars below to give your rating"
+                            android:textColor="#64748B"
+                            android:textSize="12sp" />
+
+                        <!-- Interactive Stars -->
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:id="@+id/rateStar1"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Star 1"
+                                android:padding="3dp"
+                                android:src="@drawable/ic_star_empty" />
+
+                            <ImageView
+                                android:id="@+id/rateStar2"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:layout_marginStart="6dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Star 2"
+                                android:padding="3dp"
+                                android:src="@drawable/ic_star_empty" />
+
+                            <ImageView
+                                android:id="@+id/rateStar3"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:layout_marginStart="6dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Star 3"
+                                android:padding="3dp"
+                                android:src="@drawable/ic_star_empty" />
+
+                            <ImageView
+                                android:id="@+id/rateStar4"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:layout_marginStart="6dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Star 4"
+                                android:padding="3dp"
+                                android:src="@drawable/ic_star_empty" />
+
+                            <ImageView
+                                android:id="@+id/rateStar5"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:layout_marginStart="6dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="Star 5"
+                                android:padding="3dp"
+                                android:src="@drawable/ic_star_empty" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
         </LinearLayout>

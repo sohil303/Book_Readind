@@ -29,14 +29,15 @@ class RecentBooksAdapter(
 
     override fun onBindViewHolder(holder: RecentBookViewHolder, position: Int) {
         val book = bookList[position]
-        holder.imgBookCover.setImageResource(book.coverResId)
+
+        ImageUtils.loadBookCover(holder.itemView.context, book.frontCoverUri, holder.imgBookCover, book.coverResId)
+
         holder.tvBookTitle.text = book.title
         holder.tvBookAuthor.text = book.author
-        holder.tvRating.text = book.rating.toString()
+        holder.tvRating.text = if (book.rating <= 0.0) "New" else String.format("%.1f", book.rating)
         holder.tvBadgeCategory.text = book.genres.firstOrNull()?.uppercase() ?: "GENERAL"
 
-        // Mark books added by admin or the latest books with "NEW"
-        val isCustomOrRecent = book.id.startsWith("book_") || position < 2
+        val isCustomOrRecent = book.id.startsWith("book_") || position < 3
         holder.tvBadgeNew.visibility = if (isCustomOrRecent) View.VISIBLE else View.GONE
 
         holder.itemView.setOnClickListener {

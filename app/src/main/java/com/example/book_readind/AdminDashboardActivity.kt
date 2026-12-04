@@ -14,7 +14,17 @@ import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import com.example.book_readind.firebase.ReviewFirebaseRepository
+import com.example.book_readind.firebase.UserFirebaseRepository
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 class AdminDashboardActivity : AppCompatActivity() {
 
@@ -26,6 +36,10 @@ class AdminDashboardActivity : AppCompatActivity() {
     private lateinit var cardTotalBooks: MaterialCardView
     private lateinit var cardTotalUsers: MaterialCardView
     private lateinit var cardReviews: MaterialCardView
+
+    private lateinit var tvValueTotalBooks: TextView
+    private lateinit var tvValueTotalUsers: TextView
+    private lateinit var tvValueReviews: TextView
 
     // Bottom Navigation
     private lateinit var adminNavDashboard: LinearLayout
@@ -56,7 +70,18 @@ class AdminDashboardActivity : AppCompatActivity() {
 
         initViews()
         setupDrawerHeader()
+        setupRealtimeStatistics()
         setupListeners()
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    finish()
+                }
+            }
+        })
     }
 
     private fun initViews() {
@@ -68,6 +93,10 @@ class AdminDashboardActivity : AppCompatActivity() {
         cardTotalBooks = findViewById(R.id.cardTotalBooks)
         cardTotalUsers = findViewById(R.id.cardTotalUsers)
         cardReviews = findViewById(R.id.cardReviews)
+
+        tvValueTotalBooks = findViewById(R.id.tvValueTotalBooks)
+        tvValueTotalUsers = findViewById(R.id.tvValueTotalUsers)
+        tvValueReviews = findViewById(R.id.tvValueReviews)
 
         adminNavDashboard = findViewById(R.id.adminNavDashboard)
         adminNavBooks = findViewById(R.id.adminNavBooks)
@@ -83,21 +112,43 @@ class AdminDashboardActivity : AppCompatActivity() {
         itemDrawerLogout = findViewById(R.id.itemDrawerLogout)
     }
 
-    private fun setupDrawerHeader() {
-        findViewById<TextView>(R.id.tvDrawerUserName)?.text = "Administrator"
-        findViewById<TextView>(R.id.tvDrawerSub)?.text = "System Admin"
-    }
-
     override fun onResume() {
         super.onResume()
-        BookRepository.loadCustomBooks(this)
-        val totalBooks = 4231 + BookRepository.getCustomBooksCount()
-        val formatted = java.text.NumberFormat.getNumberInstance(java.util.Locale.US).format(totalBooks)
-        findViewById<TextView>(R.id.tvValueTotalBooks)?.text = formatted
+        NavigationDrawerHelper.setupDrawerHeader(this, true)
+    }
+
+    private fun setupDrawerHeader() {
+        NavigationDrawerHelper.setupDrawerHeader(this, true)
+    }
+
+    private fun setupRealtimeStatistics() {
+        // 1. Total Books Real-time
+        lifecycleScope.launch {
+            BookFirebaseRepository.getAllBooksLive().collectLatest { books ->
+                val formatter = NumberFormat.getNumberInstance(Locale.US)
+                tvValueTotalBooks.text = formatter.format(books.size)
+            }
+        }
+
+        // 2. Total Users Real-time (Only normal users, excluding admin)
+        lifecycleScope.launch {
+            UserFirebaseRepository.getAllUsersLive().collectLatest { users ->
+                val normalUsers = users.filter { !it.role.equals("admin", ignoreCase = true) && !it.email.contains("admin", ignoreCase = true) }
+                val formatter = NumberFormat.getNumberInstance(Locale.US)
+                tvValueTotalUsers.text = formatter.format(normalUsers.size)
+            }
+        }
+
+        // 3. Total Reviews Real-time
+        lifecycleScope.launch {
+            ReviewFirebaseRepository.getAllReviewsLive().collectLatest { reviews ->
+                val formatter = NumberFormat.getNumberInstance(Locale.US)
+                tvValueReviews.text = formatter.format(reviews.size)
+            }
+        }
     }
 
     private fun setupListeners() {
-        // Hamburger Menu -> Drawer
         btnAdminMenu.setOnClickListener {
             if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
                 drawerLayout.closeDrawer(GravityCompat.START)
@@ -115,21 +166,21 @@ class AdminDashboardActivity : AppCompatActivity() {
             Toast.makeText(this, "Admin notifications: System healthy & running.", Toast.LENGTH_SHORT).show()
         }
 
-        // Cards Clicks
         cardTotalBooks.setOnClickListener {
             val intent = Intent(this, AdminBooksActivity::class.java)
             startActivity(intent)
         }
 
         cardTotalUsers.setOnClickListener {
-            Toast.makeText(this, "Total Registered Users: 12,850", Toast.LENGTH_SHORT).show()
+            val intent = Intent(this, AdminUsersActivity::class.java)
+            startActivity(intent)
         }
 
         cardReviews.setOnClickListener {
-            Toast.makeText(this, "Total User Reviews: 856 across 4,231 books", Toast.LENGTH_SHORT).show()
+            val intent = Intent(this, AdminReviewsActivity::class.java)
+            startActivity(intent)
         }
 
-        // Bottom Navigation
         adminNavDashboard.setOnClickListener {
             // Already here
         }
@@ -155,7 +206,6 @@ class AdminDashboardActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
         }
 
-        // Drawer items
         itemDrawerLibrary.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             startActivity(Intent(this, MyLibraryActivity::class.java))
@@ -183,8 +233,7 @@ class AdminDashboardActivity : AppCompatActivity() {
 
         itemDrawerLogout.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
-            val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-            sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
+            AuthRepository.logout(this)
             val intent = Intent(this, LoginActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             startActivity(intent)

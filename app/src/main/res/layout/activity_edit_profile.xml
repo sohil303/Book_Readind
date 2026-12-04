@@ -129,13 +129,13 @@
                 app:boxCornerRadiusTopStart="12dp"
                 app:boxStrokeColor="#2563EB">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etEditName"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="Enter your name"
-                    android:inputType="textPersonName"
-                    android:text="John Doe" />
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etEditName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Enter your name"
+                        android:inputType="textPersonName"
+                        android:text="Rahul Sharma" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <!-- Email Field -->

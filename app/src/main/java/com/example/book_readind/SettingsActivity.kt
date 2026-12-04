@@ -75,7 +75,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun loadUserData() {
         val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
         val name = sharedPreferences.getString("userName", "")?.trim().orEmpty()
-        tvSettingsUserName.text = if (name.isNotEmpty()) name else "John Doe"
+        tvSettingsUserName.text = if (name.isNotEmpty()) name else "Rahul Sharma"
 
         val isDark = sharedPreferences.getBoolean("isDarkMode", false)
         switchDarkMode.isChecked = isDark
@@ -136,9 +136,13 @@ class SettingsActivity : AppCompatActivity() {
             performLogout()
         }
 
-        // Bottom Navigation
+        // Bottom Navigation (Routes to Admin panel if user is Admin, else to User panel)
+        val userPrefs = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val isAdmin = userPrefs.getBoolean("isAdmin", false)
+
         navHome.setOnClickListener {
-            val intent = Intent(this, DashboardActivity::class.java)
+            val targetClass = if (isAdmin) AdminDashboardActivity::class.java else DashboardActivity::class.java
+            val intent = Intent(this, targetClass)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             startActivity(intent)
             @Suppress("DEPRECATION")
@@ -147,7 +151,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         navCategories.setOnClickListener {
-            val intent = Intent(this, CategoriesActivity::class.java)
+            val targetClass = if (isAdmin) AdminCategoriesActivity::class.java else CategoriesActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -155,7 +160,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         navFavorites.setOnClickListener {
-            val intent = Intent(this, FavoritesActivity::class.java)
+            val targetClass = if (isAdmin) AdminBooksActivity::class.java else FavoritesActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -163,7 +169,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         navProfile.setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
+            val targetClass = if (isAdmin) AdminProfileActivity::class.java else ProfileActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -172,9 +179,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun performLogout() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
-
+        com.example.book_readind.firebase.AuthRepository.logout(this)
         Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show()
         val intent = Intent(this, LoginActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

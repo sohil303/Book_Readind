@@ -12,8 +12,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.FavoriteFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class CategoryBooksActivity : AppCompatActivity() {
 
@@ -34,6 +40,7 @@ class CategoryBooksActivity : AppCompatActivity() {
 
     private lateinit var adapter: CategoryBooksAdapter
     private var categoryName: String = "Programming"
+    private var favoriteIds = mutableSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,6 +60,7 @@ class CategoryBooksActivity : AppCompatActivity() {
         initViews()
         setupCategoryHeader()
         setupRecyclerView()
+        setupRealtimeData()
         setupListeners()
     }
 
@@ -84,7 +92,6 @@ class CategoryBooksActivity : AppCompatActivity() {
             else -> categoryName
         }
 
-        // Set matching vector icon
         when (categoryName.lowercase()) {
             "programming" -> imgCategoryIcon.setImageResource(R.drawable.ic_cat_programming)
             "novels" -> imgCategoryIcon.setImageResource(R.drawable.ic_cat_novels)
@@ -96,31 +103,10 @@ class CategoryBooksActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        BookRepository.loadCustomBooks(this)
-        setupRecyclerView()
-    }
-
     private fun setupRecyclerView() {
-        BookRepository.loadCustomBooks(this)
-        val books = BookRepository.getBooksByCategory(categoryName)
-        tvCategoryBookCount.text = "${books.size} Books Available"
-
-        if (books.isEmpty()) {
-            tvNoBooks.visibility = View.VISIBLE
-            rvCategoryBooks.visibility = View.GONE
-        } else {
-            tvNoBooks.visibility = View.GONE
-            rvCategoryBooks.visibility = View.VISIBLE
-        }
-
-        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-        val initialFavorites = sp.getStringSet("favorite_ids", emptySet()) ?: emptySet()
-
         adapter = CategoryBooksAdapter(
-            books = books,
-            initialFavorites = initialFavorites,
+            books = emptyList(),
+            initialFavorites = favoriteIds,
             onBookClick = { book ->
                 val intent = Intent(this, BookDetailActivity::class.java)
                 intent.putExtra("book_id", book.id)
@@ -131,65 +117,129 @@ class CategoryBooksActivity : AppCompatActivity() {
                 val intent = Intent(this, BookReadingActivity::class.java)
                 intent.putExtra("book_id", book.id)
                 intent.putExtra("book_title", book.title)
+                intent.putExtra("book_pdf_uri", book.pdfUri ?: "")
                 startActivity(intent)
             },
-            onFavoriteToggle = { book, isFav ->
-                val prefs = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-                val savedIds = prefs.getStringSet("favorite_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
-                if (isFav) {
-                    savedIds.add(book.id)
-                } else {
-                    savedIds.remove(book.id)
+            onFavoriteToggle = { book, _ ->
+                val uid = FirebaseManager.currentUserId
+                if (uid != null) {
+                    lifecycleScope.launch {
+                        val fbBook = com.example.book_readind.models.Book(
+                            bookId = book.id,
+                            title = book.title,
+                            author = book.author,
+                            coverImage = book.frontCoverUri ?: "",
+                            rating = book.rating
+                        )
+                        FavoriteFirebaseRepository.toggleFavorite(uid, fbBook)
+                    }
                 }
-                prefs.edit().putStringSet("favorite_ids", savedIds).apply()
-                val msg = if (isFav) "Added '${book.title}' to Favorites" else "Removed '${book.title}' from Favorites"
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }
         )
-
         rvCategoryBooks.layoutManager = LinearLayoutManager(this)
         rvCategoryBooks.adapter = adapter
     }
 
+    private fun setupRealtimeData() {
+        val uid = FirebaseManager.currentUserId.orEmpty()
+        if (uid.isNotEmpty()) {
+            lifecycleScope.launch {
+                FavoriteFirebaseRepository.getUserFavoritesLive(uid).collectLatest { favs ->
+                    favoriteIds.clear()
+                    favoriteIds.addAll(favs.map { it.bookId })
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            BookFirebaseRepository.getBooksByCategory(categoryName).collectLatest { fbBooks ->
+                if (fbBooks.isNotEmpty()) {
+                    BookRepository.syncWithFirebaseBooks(fbBooks)
+                }
+                val books = if (fbBooks.isNotEmpty()) {
+                    fbBooks.map { b ->
+                        BookModel(
+                            id = b.bookId,
+                            title = b.title,
+                            author = b.author,
+                            rating = b.rating,
+                            reviewCount = "${b.totalReviews} reviews",
+                            pagesCount = if (b.totalPages > 0) b.totalPages else 320,
+                            language = b.language,
+                            fileSize = if (b.fileSize.isNotEmpty()) b.fileSize else "10 MB",
+                            coverResId = R.drawable.book_cover_ancient_code,
+                            description = b.description,
+                            genres = listOf(if (b.categoryName.isNotEmpty()) b.categoryName else categoryName),
+                            publisher = b.publisher,
+                            frontCoverUri = b.coverImage.ifEmpty { null },
+                            backCoverUri = b.backCoverImage.ifEmpty { null },
+                            pdfUri = b.pdfUrl.ifEmpty { null },
+                            pdfName = "${b.title}.pdf",
+                            pages = emptyList(),
+                            status = b.status
+                        )
+                    }
+                } else {
+                    BookRepository.getBooksByCategory(categoryName)
+                }
+
+                if (books.isEmpty()) {
+                    tvNoBooks.visibility = View.VISIBLE
+                    rvCategoryBooks.visibility = View.GONE
+                    tvCategoryBookCount.text = "0 Books Available"
+                } else {
+                    tvNoBooks.visibility = View.GONE
+                    rvCategoryBooks.visibility = View.VISIBLE
+                    tvCategoryBookCount.text = "${books.size} Books Available"
+                    adapter.updateData(books)
+                }
+            }
+        }
+    }
+
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, CategoriesActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         btnSearch.setOnClickListener {
             val intent = Intent(this, SearchActivity::class.java)
+            intent.putExtra("query", categoryName)
             startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
         }
 
-        // Bottom Navigation
+        val userPrefs = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val isAdmin = userPrefs.getBoolean("isAdmin", false)
+
         navHome.setOnClickListener {
-            val intent = Intent(this, DashboardActivity::class.java)
+            val targetClass = if (isAdmin) AdminDashboardActivity::class.java else DashboardActivity::class.java
+            val intent = Intent(this, targetClass)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
             finish()
         }
 
         navCategories.setOnClickListener {
+            val targetClass = if (isAdmin) AdminCategoriesActivity::class.java else CategoriesActivity::class.java
+            startActivity(Intent(this, targetClass))
             finish()
         }
 
         navFavorites.setOnClickListener {
-            val intent = Intent(this, FavoritesActivity::class.java)
-            startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            val targetClass = if (isAdmin) AdminBooksActivity::class.java else FavoritesActivity::class.java
+            startActivity(Intent(this, targetClass))
             finish()
         }
 
         navProfile.setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            val targetClass = if (isAdmin) AdminProfileActivity::class.java else ProfileActivity::class.java
+            startActivity(Intent(this, targetClass))
             finish()
         }
     }

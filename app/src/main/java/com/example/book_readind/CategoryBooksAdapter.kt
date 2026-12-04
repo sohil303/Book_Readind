@@ -51,10 +51,10 @@ class CategoryBooksAdapter(
         private val imgFavoriteHeart: ImageView = itemView.findViewById(R.id.imgFavoriteHeart)
 
         fun bind(book: BookModel) {
-            imgBookCover.setImageResource(book.coverResId)
+            ImageUtils.loadBookCover(itemView.context, book.frontCoverUri, imgBookCover, book.coverResId)
             tvBookTitle.text = book.title
             tvBookAuthor.text = book.author
-            tvBookRating.text = book.rating.toString()
+            tvBookRating.text = String.format("%.1f", book.rating)
             tvBookPages.text = "${book.pagesCount} Pages"
 
             val isFav = favoriteSet.contains(book.id)
@@ -96,7 +96,7 @@ class CategoryBooksAdapter(
                 imgFavoriteHeart.clearColorFilter()
             } else {
                 imgFavoriteHeart.setImageResource(R.drawable.ic_favorites)
-                imgFavoriteHeart.setColorFilter(ContextCompat.getColor(itemView.context, R.color.text_secondary))
+                imgFavoriteHeart.setColorFilter(Color.parseColor("#94A3B8"))
             }
         }
     }

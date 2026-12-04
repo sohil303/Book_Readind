@@ -12,13 +12,24 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.CategoryFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import com.example.book_readind.firebase.UserFirebaseRepository
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class AdminProfileActivity : AppCompatActivity() {
 
     private lateinit var btnBack: ImageView
     private lateinit var btnSearch: ImageView
+    private lateinit var imgAdminAvatar: ImageView
     private lateinit var tvAdminName: TextView
     private lateinit var tvAdminEmail: TextView
+    private lateinit var tvStatBooksAdded: TextView
+    private lateinit var tvStatCategories: TextView
 
     private lateinit var menuAdminEditProfile: LinearLayout
     private lateinit var menuAdminChangePassword: LinearLayout
@@ -44,15 +55,19 @@ class AdminProfileActivity : AppCompatActivity() {
         }
 
         initViews()
-        loadAdminData()
+        reloadAdminData()
+        setupRealtimeAdminData()
         setupListeners()
     }
 
     private fun initViews() {
         btnBack = findViewById(R.id.btnBack)
         btnSearch = findViewById(R.id.btnSearch)
+        imgAdminAvatar = findViewById(R.id.imgAdminAvatar)
         tvAdminName = findViewById(R.id.tvAdminName)
         tvAdminEmail = findViewById(R.id.tvAdminEmail)
+        tvStatBooksAdded = findViewById(R.id.tvStatBooksAdded)
+        tvStatCategories = findViewById(R.id.tvStatCategories)
 
         menuAdminEditProfile = findViewById(R.id.menuAdminEditProfile)
         menuAdminChangePassword = findViewById(R.id.menuAdminChangePassword)
@@ -64,17 +79,62 @@ class AdminProfileActivity : AppCompatActivity() {
         adminNavProfile = findViewById(R.id.adminNavProfile)
     }
 
-    private fun loadAdminData() {
+    override fun onResume() {
+        super.onResume()
+        reloadAdminData()
+    }
+
+    private fun reloadAdminData() {
         val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        val name = sp.getString("userName", "John Doe")
-        val email = sp.getString("userEmail", "john.doe@example.com")
-        tvAdminName.text = if (name.isNullOrEmpty()) "John Doe" else name
-        tvAdminEmail.text = if (email.isNullOrEmpty()) "john.doe@example.com" else email
+        val name = sp.getString("adminName", "Admin")
+        val email = sp.getString("adminEmail", "admin@bookreading.com")
+        val avatar = sp.getString("adminAvatarPath", null)
+
+        tvAdminName.text = name
+        tvAdminEmail.text = email
+        ImageUtils.loadAvatarIntoImageView(this, avatar, imgAdminAvatar)
+        NavigationDrawerHelper.setupDrawerHeader(this, true)
+    }
+
+    private fun setupRealtimeAdminData() {
+        val uid = FirebaseManager.currentUserId
+        if (uid != null) {
+            lifecycleScope.launch {
+                UserFirebaseRepository.getUserProfileLive(uid).collectLatest { user ->
+                    if (user != null) {
+                        tvAdminName.text = user.fullName
+                        tvAdminEmail.text = user.email
+                        ImageUtils.loadAvatarIntoImageView(this@AdminProfileActivity, user.profileImage, imgAdminAvatar)
+                        NavigationDrawerHelper.setupDrawerHeader(this@AdminProfileActivity, true)
+                    }
+                }
+            }
+        } else {
+            reloadAdminData()
+        }
+
+        lifecycleScope.launch {
+            BookFirebaseRepository.getAllBooksLive().collectLatest { books ->
+                tvStatBooksAdded.text = books.size.toString()
+            }
+        }
+
+        lifecycleScope.launch {
+            CategoryFirebaseRepository.getCategoriesLive().collectLatest { categories ->
+                tvStatCategories.text = categories.size.toString()
+            }
+        }
     }
 
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, AdminDashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         btnSearch.setOnClickListener {
@@ -84,23 +144,23 @@ class AdminProfileActivity : AppCompatActivity() {
 
         menuAdminEditProfile.setOnClickListener {
             val intent = Intent(this, EditProfileActivity::class.java)
+            intent.putExtra("is_admin", true)
             startActivity(intent)
         }
 
         menuAdminChangePassword.setOnClickListener {
-            Toast.makeText(this, "Admin password reset link sent to registered email", Toast.LENGTH_SHORT).show()
+            val intent = Intent(this, AdminChangePasswordActivity::class.java)
+            startActivity(intent)
         }
 
         menuAdminLogout.setOnClickListener {
-            val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-            sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
+            AuthRepository.logout(this)
             val intent = Intent(this, LoginActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             startActivity(intent)
             finish()
         }
 
-        // Bottom Navigation
         adminNavDashboard.setOnClickListener {
             val intent = Intent(this, AdminDashboardActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -115,7 +175,6 @@ class AdminProfileActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         adminNavCategories.setOnClickListener {
@@ -123,11 +182,19 @@ class AdminProfileActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         adminNavProfile.setOnClickListener {
             // Already here
         }
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val intent = Intent(this@AdminProfileActivity, AdminDashboardActivity::class.java)
+                intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                startActivity(intent)
+                finish()
+            }
+        })
     }
 }

@@ -1,5 +1,6 @@
 package com.example.book_readind
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -60,8 +61,12 @@ class HelpActivity : AppCompatActivity() {
         }
 
         // Bottom Navigation
+        val prefs = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val isAdmin = prefs.getBoolean("isAdmin", false)
+
         navHome.setOnClickListener {
-            val intent = Intent(this, DashboardActivity::class.java)
+            val targetClass = if (isAdmin) AdminDashboardActivity::class.java else DashboardActivity::class.java
+            val intent = Intent(this, targetClass)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             startActivity(intent)
             @Suppress("DEPRECATION")
@@ -70,7 +75,8 @@ class HelpActivity : AppCompatActivity() {
         }
 
         navCategories.setOnClickListener {
-            val intent = Intent(this, CategoriesActivity::class.java)
+            val targetClass = if (isAdmin) AdminCategoriesActivity::class.java else CategoriesActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -78,7 +84,8 @@ class HelpActivity : AppCompatActivity() {
         }
 
         navFavorites.setOnClickListener {
-            val intent = Intent(this, FavoritesActivity::class.java)
+            val targetClass = if (isAdmin) AdminBooksActivity::class.java else FavoritesActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -86,7 +93,8 @@ class HelpActivity : AppCompatActivity() {
         }
 
         navProfile.setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
+            val targetClass = if (isAdmin) AdminProfileActivity::class.java else ProfileActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)

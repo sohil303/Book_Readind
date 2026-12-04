@@ -104,7 +104,7 @@
                             android:id="@+id/tvSettingsUserName"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="John Doe"
+                            android:text="Rahul Sharma"
                             android:textColor="#0F172A"
                             android:textSize="17sp"
                             android:textStyle="bold" />

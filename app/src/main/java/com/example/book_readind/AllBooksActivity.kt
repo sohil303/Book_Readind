@@ -1,6 +1,5 @@
 package com.example.book_readind
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -11,20 +10,29 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.FavoriteFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class AllBooksActivity : AppCompatActivity() {
 
     private lateinit var btnBack: ImageView
     private lateinit var btnSearch: ImageView
     private lateinit var rvAllBooks: RecyclerView
+    private lateinit var allBooksAdapter: AllBooksAdapter
 
     // Bottom Navigation
     private lateinit var navHome: LinearLayout
     private lateinit var navCategories: LinearLayout
     private lateinit var navFavorites: LinearLayout
     private lateinit var navProfile: LinearLayout
+
+    private var currentFavoriteIds = mutableSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +50,7 @@ class AllBooksActivity : AppCompatActivity() {
 
         initViews()
         setupRecyclerView()
+        setupRealtimeData()
         setupListeners()
     }
 
@@ -56,31 +65,68 @@ class AllBooksActivity : AppCompatActivity() {
         navProfile = findViewById(R.id.navProfile)
     }
 
-    override fun onResume() {
-        super.onResume()
-        BookRepository.loadCustomBooks(this)
-        rvAllBooks.adapter = AllBooksAdapter(BookRepository.activeBooks) { book ->
-            val intent = Intent(this, BookDetailActivity::class.java)
-            intent.putExtra("book_id", book.id)
-            intent.putExtra("book_title", book.title)
-            startActivity(intent)
-        }
-    }
-
     private fun setupRecyclerView() {
         rvAllBooks.layoutManager = GridLayoutManager(this, 2)
-        BookRepository.loadCustomBooks(this)
-        rvAllBooks.adapter = AllBooksAdapter(BookRepository.activeBooks) { book ->
-            val intent = Intent(this, BookDetailActivity::class.java)
-            intent.putExtra("book_id", book.id)
-            intent.putExtra("book_title", book.title)
-            startActivity(intent)
+        allBooksAdapter = AllBooksAdapter(
+            bookList = emptyList(),
+            favoriteIds = currentFavoriteIds,
+            showFavoriteButton = true,
+            onFavoriteToggle = { bookModel, isFav ->
+                val uid = FirebaseManager.currentUserId
+                if (uid != null) {
+                    lifecycleScope.launch {
+                        val fbBook = com.example.book_readind.models.Book(
+                            bookId = bookModel.id,
+                            title = bookModel.title,
+                            author = bookModel.author,
+                            coverImage = bookModel.frontCoverUri ?: "",
+                            rating = bookModel.rating
+                        )
+                        FavoriteFirebaseRepository.toggleFavorite(uid, fbBook)
+                    }
+                } else {
+                    Toast.makeText(this, "Please log in to add favorites", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onItemClick = { book ->
+                val intent = Intent(this, BookDetailActivity::class.java)
+                intent.putExtra("book_id", book.id)
+                intent.putExtra("book_title", book.title)
+                startActivity(intent)
+            }
+        )
+        rvAllBooks.adapter = allBooksAdapter
+    }
+
+    private fun setupRealtimeData() {
+        val uid = FirebaseManager.currentUserId.orEmpty()
+        if (uid.isNotEmpty()) {
+            lifecycleScope.launch {
+                FavoriteFirebaseRepository.getUserFavoritesLive(uid).collectLatest { favs ->
+                    currentFavoriteIds.clear()
+                    currentFavoriteIds.addAll(favs.map { it.bookId })
+                    allBooksAdapter.updateBooks(BookRepository.activeBooks, currentFavoriteIds)
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            BookFirebaseRepository.getAllBooksLive().collectLatest { firebaseBooks ->
+                BookRepository.syncWithFirebaseBooks(firebaseBooks)
+                allBooksAdapter.updateBooks(BookRepository.activeBooks, currentFavoriteIds)
+            }
         }
     }
 
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, DashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         btnSearch.setOnClickListener {
@@ -123,16 +169,5 @@ class AllBooksActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
             finish()
         }
-    }
-
-    private fun performLogout() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
-
-        Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show()
-        val intent = Intent(this, LoginActivity::class.java)
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        startActivity(intent)
-        finish()
     }
 }

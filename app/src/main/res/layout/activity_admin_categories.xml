@@ -174,10 +174,11 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvCountProgramming"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="420 Books"
+                                android:text="0 Books"
                                 android:textColor="#64748B"
                                 android:textSize="12sp" />
 
@@ -237,10 +238,11 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvCountNovels"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="1,250 Books"
+                                android:text="0 Books"
                                 android:textColor="#64748B"
                                 android:textSize="12sp" />
 
@@ -309,10 +311,11 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvCountScience"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="350 Books"
+                                android:text="0 Books"
                                 android:textColor="#64748B"
                                 android:textSize="12sp" />
 
@@ -372,10 +375,11 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvCountHistory"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="180 Books"
+                                android:text="0 Books"
                                 android:textColor="#64748B"
                                 android:textSize="12sp" />
 
@@ -444,10 +448,11 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvCountBusiness"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="290 Books"
+                                android:text="0 Books"
                                 android:textColor="#64748B"
                                 android:textSize="12sp" />
 
@@ -507,10 +512,11 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvCountAi"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="145 Books"
+                                android:text="0 Books"
                                 android:textColor="#64748B"
                                 android:textSize="12sp" />
 

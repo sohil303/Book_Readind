@@ -19,8 +19,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doOnTextChanged
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.FavoriteFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class SearchActivity : AppCompatActivity() {
 
@@ -45,7 +51,6 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var navProfile: LinearLayout
 
     private lateinit var searchAdapter: SearchResultAdapter
-    private var allBooks = listOf<BookModel>()
     private val favoriteBookIds = mutableSetOf<String>()
 
     private val speechRecognizerLauncher = registerForActivityResult(
@@ -56,7 +61,7 @@ class SearchActivity : AppCompatActivity() {
             if (!spoken.isNullOrBlank()) {
                 etSearchInput.setText(spoken)
                 etSearchInput.setSelection(spoken.length)
-                filterBooks(spoken)
+                performSearch(spoken)
             }
         }
     }
@@ -66,7 +71,6 @@ class SearchActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_search)
 
-        // Handle edge-to-edge system insets
         findViewById<View>(R.id.searchMain)?.let { mainView ->
             ViewCompat.setOnApplyWindowInsetsListener(mainView) { v, insets ->
                 val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -76,26 +80,18 @@ class SearchActivity : AppCompatActivity() {
         }
 
         initViews()
-        loadFavorites()
-        initData()
         setupRecyclerView()
         setupListeners()
+        setupRealtimeFavorites()
 
-        // If query was passed via Intent
         val initialQuery = intent.getStringExtra("query")
         if (!initialQuery.isNullOrEmpty()) {
             etSearchInput.setText(initialQuery)
             etSearchInput.setSelection(initialQuery.length)
-            filterBooks(initialQuery)
+            performSearch(initialQuery)
+        } else {
+            performSearch("")
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        loadFavorites()
-        initData()
-        val query = etSearchInput.text?.toString().orEmpty()
-        filterBooks(query)
     }
 
     private fun initViews() {
@@ -119,71 +115,145 @@ class SearchActivity : AppCompatActivity() {
         navProfile = findViewById(R.id.navProfile)
     }
 
-    private fun loadFavorites() {
-        favoriteBookIds.clear()
-        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-        val saved = sp.getStringSet("favorite_ids", emptySet()).orEmpty()
-        favoriteBookIds.addAll(saved)
-    }
-
-    private fun saveFavorites() {
-        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-        sp.edit().putStringSet("favorite_ids", favoriteBookIds).apply()
-    }
-
-    private fun initData() {
-        // Load custom books added by admin, plus default books (active only for search)
-        BookRepository.loadCustomBooks(this)
-        allBooks = BookRepository.activeBooks
-    }
-
     private fun setupRecyclerView() {
+        rvSearchResults.layoutManager = LinearLayoutManager(this)
         searchAdapter = SearchResultAdapter(
-            bookList = allBooks.toMutableList(),
+            bookList = mutableListOf(),
             favoriteBookIds = favoriteBookIds,
             onItemClick = { book ->
                 val intent = Intent(this, BookDetailActivity::class.java)
                 intent.putExtra("book_id", book.id)
                 intent.putExtra("book_title", book.title)
-                intent.putExtra("book_author", book.author)
-                intent.putExtra("book_rating", book.rating)
                 startActivity(intent)
             },
-            onBookmarkClick = { book, isBookmarked ->
-                saveFavorites()
-                val msg = if (isBookmarked) "Saved '${book.title}' to favorites" else "Removed from favorites"
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            onBookmarkClick = { book, isFav ->
+                val uid = FirebaseManager.currentUserId
+                if (uid != null) {
+                    lifecycleScope.launch {
+                        val fbBook = com.example.book_readind.models.Book(
+                            bookId = book.id,
+                            title = book.title,
+                            author = book.author,
+                            coverImage = book.frontCoverUri ?: "",
+                            rating = book.rating
+                        )
+                        FavoriteFirebaseRepository.toggleFavorite(uid, fbBook)
+                    }
+                }
             }
         )
-        rvSearchResults.layoutManager = LinearLayoutManager(this)
         rvSearchResults.adapter = searchAdapter
+    }
+
+    private fun setupRealtimeFavorites() {
+        val uid = FirebaseManager.currentUserId.orEmpty()
+        if (uid.isNotEmpty()) {
+            lifecycleScope.launch {
+                FavoriteFirebaseRepository.getUserFavoritesLive(uid).collectLatest { favs ->
+                    favoriteBookIds.clear()
+                    favoriteBookIds.addAll(favs.map { it.bookId })
+                    val currentText = etSearchInput.text?.toString().orEmpty()
+                    performSearch(currentText)
+                }
+            }
+        }
+    }
+
+    private fun performSearch(query: String) {
+        val q = query.trim()
+        btnClearSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+        layoutRecentSearches.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE
+
+        lifecycleScope.launch {
+            BookFirebaseRepository.searchBooks(q).collectLatest { firebaseBooks ->
+                if (firebaseBooks.isNotEmpty()) {
+                    BookRepository.syncWithFirebaseBooks(firebaseBooks)
+                }
+                val filtered = if (q.isEmpty()) {
+                    BookRepository.activeBooks
+                } else {
+                    BookRepository.activeBooks.filter {
+                        it.title.contains(q, ignoreCase = true) ||
+                        it.author.contains(q, ignoreCase = true) ||
+                        it.genres.any { g -> g.contains(q, ignoreCase = true) }
+                    }
+                }
+
+                if (filtered.isEmpty() && q.isNotEmpty()) {
+                    tvNoResults.visibility = View.VISIBLE
+                    tvNoResults.text = "No results found for \"$q\""
+                    rvSearchResults.visibility = View.GONE
+                } else {
+                    tvNoResults.visibility = View.GONE
+                    rvSearchResults.visibility = View.VISIBLE
+                    searchAdapter.updateData(filtered, favoriteBookIds)
+                }
+            }
+        }
     }
 
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, DashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         btnProfileBadge.setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-        }
-
-        btnSearchIcon.setOnClickListener {
-            filterBooks(etSearchInput.text?.toString().orEmpty())
-            hideKeyboard()
-        }
-
-        btnVoiceSearch.setOnClickListener {
-            startVoiceRecognition()
+            val userPrefs = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+            val isAdmin = userPrefs.getBoolean("isAdmin", false)
+            val target = if (isAdmin) AdminProfileActivity::class.java else ProfileActivity::class.java
+            startActivity(Intent(this, target))
         }
 
         btnClearSearch.setOnClickListener {
-            etSearchInput.text?.clear()
-            filterBooks("")
-            btnClearSearch.visibility = View.GONE
+            etSearchInput.setText("")
+            performSearch("")
+        }
+
+        btnVoiceSearch.setOnClickListener {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak book name, author, or category...")
+            }
+            try {
+                speechRecognizerLauncher.launch(intent)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Voice search is not supported on this device", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        etSearchInput.doOnTextChanged { text, _, _, _ ->
+            performSearch(text?.toString().orEmpty())
+        }
+
+        etSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard()
+                true
+            } else false
+        }
+
+        chipClassicLiterature.setOnClickListener {
+            etSearchInput.setText("Classic Literature")
+            etSearchInput.setSelection(etSearchInput.text.length)
+            performSearch("Classic")
+        }
+
+        chipPhilosophy.setOnClickListener {
+            etSearchInput.setText("Philosophy")
+            etSearchInput.setSelection(etSearchInput.text.length)
+            performSearch("Philosophy")
+        }
+
+        chipJaneAusten.setOnClickListener {
+            etSearchInput.setText("Eleanor Sterling")
+            etSearchInput.setSelection(etSearchInput.text.length)
+            performSearch("Sterling")
         }
 
         btnClearAll.setOnClickListener {
@@ -191,117 +261,38 @@ class SearchActivity : AppCompatActivity() {
             Toast.makeText(this, "Recent searches cleared", Toast.LENGTH_SHORT).show()
         }
 
-        // Live text filter
-        etSearchInput.doOnTextChanged { text, _, _, _ ->
-            val q = text?.toString().orEmpty()
-            btnClearSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
-            filterBooks(q)
-        }
+        val userPrefs = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val isAdmin = userPrefs.getBoolean("isAdmin", false)
 
-        // Keyboard search action (IME_ACTION_SEARCH)
-        etSearchInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
-                filterBooks(etSearchInput.text?.toString().orEmpty())
-                hideKeyboard()
-                true
-            } else {
-                false
-            }
-        }
-
-        // Recent search chip triggers
-        chipClassicLiterature.setOnClickListener {
-            etSearchInput.setText("Classic")
-            etSearchInput.setSelection("Classic".length)
-            filterBooks("Classic")
-        }
-
-        chipPhilosophy.setOnClickListener {
-            etSearchInput.setText("Philosophy")
-            etSearchInput.setSelection("Philosophy".length)
-            filterBooks("Philosophy")
-        }
-
-        chipJaneAusten.setOnClickListener {
-            etSearchInput.setText("Jane Austen")
-            etSearchInput.setSelection("Jane Austen".length)
-            filterBooks("Jane Austen")
-        }
-
-        // Bottom Navigation
         navHome.setOnClickListener {
-            val intent = Intent(this, DashboardActivity::class.java)
+            val target = if (isAdmin) AdminDashboardActivity::class.java else DashboardActivity::class.java
+            val intent = Intent(this, target)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
             finish()
         }
 
         navCategories.setOnClickListener {
-            val intent = Intent(this, CategoriesActivity::class.java)
-            startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            val target = if (isAdmin) AdminCategoriesActivity::class.java else CategoriesActivity::class.java
+            startActivity(Intent(this, target))
             finish()
         }
 
         navFavorites.setOnClickListener {
-            val intent = Intent(this, FavoritesActivity::class.java)
-            startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            val target = if (isAdmin) AdminBooksActivity::class.java else FavoritesActivity::class.java
+            startActivity(Intent(this, target))
             finish()
         }
 
         navProfile.setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            startActivity(intent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            val target = if (isAdmin) AdminProfileActivity::class.java else ProfileActivity::class.java
+            startActivity(Intent(this, target))
             finish()
         }
     }
 
-    private fun startVoiceRecognition() {
-        try {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Search for books, authors, or genres...")
-            }
-            speechRecognizerLauncher.launch(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Voice search is not available on this device", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(etSearchInput.windowToken, 0)
-    }
-
-    private fun filterBooks(query: String) {
-        val trimmed = query.trim().lowercase()
-        val filtered = if (trimmed.isEmpty()) {
-            allBooks
-        } else {
-            allBooks.filter { book ->
-                book.title.lowercase().contains(trimmed) ||
-                book.author.lowercase().contains(trimmed) ||
-                book.genres.any { it.lowercase().contains(trimmed) } ||
-                book.description.lowercase().contains(trimmed)
-            }
-        }
-
-        searchAdapter.updateData(filtered)
-
-        if (filtered.isEmpty()) {
-            tvNoResults.visibility = View.VISIBLE
-            tvNoResults.text = "No books found matching \"$query\""
-            rvSearchResults.visibility = View.GONE
-        } else {
-            tvNoResults.visibility = View.GONE
-            rvSearchResults.visibility = View.VISIBLE
-        }
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(etSearchInput.windowToken, 0)
     }
 }

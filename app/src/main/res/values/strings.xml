@@ -19,10 +19,10 @@
     <!-- Register Screen -->
     <string name="register_subtitle">Create your account to start your literary journey</string>
     <string name="label_full_name">Full Name</string>
-    <string name="hint_full_name">John Doe</string>
-    <string name="hint_register_email">john@example.com</string>
+    <string name="hint_full_name">Rahul Sharma</string>
+    <string name="hint_register_email">rahul.sharma@example.com</string>
     <string name="label_mobile_number">Mobile Number</string>
-    <string name="hint_mobile_number">+1 (555) 000-0000</string>
+    <string name="hint_mobile_number">+91 98765 43210</string>
     <string name="label_confirm_password">Confirm Password</string>
     <string name="btn_register">Register</string>
     <string name="already_have_account">Already have an account? </string>

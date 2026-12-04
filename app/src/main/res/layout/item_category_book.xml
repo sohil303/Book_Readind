@@ -147,8 +147,8 @@
                 android:layout_height="22dp"
                 android:layout_gravity="center"
                 android:contentDescription="Favorite"
-                android:src="@drawable/ic_favorites"
-                app:tint="#94A3B8" />
+                android:src="@drawable/ic_heart_filled_red"
+                app:tint="@color/favorite_red" />
         </FrameLayout>
 
     </LinearLayout>

@@ -36,7 +36,7 @@ class SearchResultAdapter(
 
         holder.tvBookTitle.text = book.title
         holder.tvBookAuthor.text = book.author
-        holder.tvRating.text = book.rating.toString()
+        holder.tvRating.text = String.format("%.1f", book.rating)
 
         val category = book.genres.firstOrNull()?.uppercase() ?: "GENERAL"
         holder.tvCategoryTag.text = category
@@ -49,7 +49,6 @@ class SearchResultAdapter(
             holder.tvCategoryTag.setTextColor(Color.parseColor("#1D4ED8"))
         }
 
-        // Description preview / quote snippet
         val quoteText = if (book.description.length > 50) {
             "\"${book.description.take(50).trim()}...\""
         } else {
@@ -57,21 +56,15 @@ class SearchResultAdapter(
         }
         holder.tvQuote.text = quoteText
 
-        // Cover Image
-        if (book.coverResId != 0) {
-            holder.imgBookCover.setImageResource(book.coverResId)
-        } else {
-            holder.imgBookCover.setImageResource(R.drawable.book_cover_detail)
-        }
+        ImageUtils.loadBookCover(holder.itemView.context, book.frontCoverUri, holder.imgBookCover, book.coverResId)
 
-        // Bookmark icon state
         val isBookmarked = favoriteBookIds.contains(book.id)
         if (isBookmarked) {
-            holder.btnBookmark.setImageResource(R.drawable.ic_bookmark_filled)
-            holder.btnBookmark.setColorFilter(Color.parseColor("#2563EB"))
+            holder.btnBookmark.setImageResource(R.drawable.ic_heart_filled_red)
+            holder.btnBookmark.clearColorFilter()
         } else {
-            holder.btnBookmark.setImageResource(R.drawable.ic_bookmark_outline)
-            holder.btnBookmark.setColorFilter(Color.parseColor("#94A3B8"))
+            holder.btnBookmark.setImageResource(R.drawable.ic_favorites)
+            holder.btnBookmark.setColorFilter(Color.parseColor("#0F172A"))
         }
 
         holder.itemView.setOnClickListener {
@@ -99,8 +92,12 @@ class SearchResultAdapter(
 
     override fun getItemCount(): Int = bookList.size
 
-    fun updateData(newList: List<BookModel>) {
-        bookList = newList.toMutableList()
+    fun updateData(newBooks: List<BookModel>, newFavIds: Set<String>? = null) {
+        bookList = newBooks.toMutableList()
+        if (newFavIds != null) {
+            favoriteBookIds.clear()
+            favoriteBookIds.addAll(newFavIds)
+        }
         notifyDataSetChanged()
     }
 }

@@ -150,7 +150,7 @@
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/chipFiction"
+                            android:id="@+id/chipProgramming"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
@@ -159,12 +159,12 @@
                             android:focusable="true"
                             android:paddingHorizontal="16dp"
                             android:paddingVertical="8dp"
-                            android:text="Fiction"
+                            android:text="Programming"
                             android:textColor="#475569"
                             android:textSize="12.5sp" />
 
                         <TextView
-                            android:id="@+id/chipNonFiction"
+                            android:id="@+id/chipNovels"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
@@ -173,12 +173,12 @@
                             android:focusable="true"
                             android:paddingHorizontal="16dp"
                             android:paddingVertical="8dp"
-                            android:text="Non-Fiction"
+                            android:text="Novels"
                             android:textColor="#475569"
                             android:textSize="12.5sp" />
 
                         <TextView
-                            android:id="@+id/chipSciFi"
+                            android:id="@+id/chipScience"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
@@ -187,7 +187,49 @@
                             android:focusable="true"
                             android:paddingHorizontal="16dp"
                             android:paddingVertical="8dp"
-                            android:text="Sci-Fi"
+                            android:text="Science"
+                            android:textColor="#475569"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/chipHistory"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_admin_chip_inactive"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="History"
+                            android:textColor="#475569"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/chipBusiness"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_admin_chip_inactive"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="Business"
+                            android:textColor="#475569"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/chipAi"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_admin_chip_inactive"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="8dp"
+                            android:text="AI"
                             android:textColor="#475569"
                             android:textSize="12.5sp" />
                     </LinearLayout>

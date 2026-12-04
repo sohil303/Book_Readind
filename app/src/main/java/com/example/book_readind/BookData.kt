@@ -866,13 +866,9 @@ object BookRepository {
         get() {
             val allList = mutableListOf<BookModel>()
             allList.addAll(customBooks)
-            for (defBook in defaultBooks) {
-                if (customBooks.none { it.id == defBook.id }) {
-                    allList.add(overriddenBooks[defBook.id] ?: defBook)
-                }
-            }
             val nonDeleted = allList.filter { it.id !in deletedBookIds }
-            return nonDeleted.map { book ->
+            val distinctList = nonDeleted.distinctBy { it.id }.distinctBy { it.title.trim().lowercase() }
+            return distinctList.map { book ->
                 val overrideStatus = statusOverrides[book.id]
                 if (overrideStatus != null) book.copy(status = overrideStatus) else book
             }
@@ -888,6 +884,50 @@ object BookRepository {
     fun getAllBooks(): List<BookModel> = books
 
     fun getCustomBooksCount(): Int = customBooks.size
+
+    fun syncWithFirebaseBooks(firebaseList: List<com.example.book_readind.models.Book>) {
+        // synced from firestore
+        customBooks.clear()
+        val distinctList = firebaseList.distinctBy { it.bookId }.distinctBy { it.title.trim().lowercase() }
+        for (b in distinctList) {
+            val model = BookModel(
+                id = b.bookId,
+                title = b.title,
+                author = b.author,
+                rating = b.rating,
+                reviewCount = "${b.totalReviews} reviews",
+                pagesCount = if (b.totalPages > 0) b.totalPages else 320,
+                language = b.language,
+                fileSize = if (b.fileSize.isNotEmpty()) b.fileSize else "10 MB",
+                coverResId = R.drawable.book_cover_ancient_code,
+                description = b.description,
+                genres = listOf(if (b.categoryName.isNotEmpty()) b.categoryName else "General"),
+                pages = listOf(
+                    ReadingPage(
+                        pageNumber = 1,
+                        chapterTitle = "Chapter 1: The Prologue",
+                        paragraph1 = b.description.take(250),
+                        paragraph2 = if (b.description.length > 250) b.description.drop(250) else "Deep within these words lies the author's visionary expression.",
+                        illustrationRes = R.drawable.book_cover_detail,
+                        illustrationCaption = b.title
+                    ),
+                    ReadingPage(
+                        pageNumber = 2,
+                        chapterTitle = "Chapter 2: Insights",
+                        paragraph1 = "Exploring deep perspectives and knowledge through the eyes of ${b.author}.",
+                        paragraph2 = "Each page unlocks fresh wisdom and captivating chronicles."
+                    )
+                ),
+                publisher = b.publisher,
+                frontCoverUri = b.coverImage.ifEmpty { null },
+                backCoverUri = b.backCoverImage.ifEmpty { null },
+                pdfUri = b.pdfUrl.ifEmpty { null },
+                pdfName = "${b.title}.pdf",
+                status = b.status
+            )
+            customBooks.add(model)
+        }
+    }
 
     private fun bookToJson(book: BookModel): org.json.JSONObject {
         val obj = org.json.JSONObject()
@@ -1143,8 +1183,17 @@ object BookRepository {
 
     fun getBooksByCategory(category: String): List<BookModel> {
         val cat = category.lowercase().trim()
-        val result = books.filter { book ->
-            book.genres.any { it.lowercase().contains(cat) } ||
+        val result = activeBooks.filter { book ->
+            book.genres.any { g ->
+                val gLow = g.lowercase().trim()
+                gLow == cat || gLow.contains(cat) ||
+                (cat.contains("program") && gLow.contains("program")) ||
+                (cat.contains("novel") && (gLow.contains("novel") || gLow.contains("fiction"))) ||
+                (cat.contains("sci") && gLow.contains("sci")) ||
+                (cat.contains("hist") && gLow.contains("hist")) ||
+                (cat.contains("busi") && gLow.contains("busi")) ||
+                (cat.contains("ai") && (gLow.contains("ai") || gLow.contains("intelligence")))
+            } ||
             (cat.contains("program") && (book.id == "ancient_code" || book.id == "silent_algorithm" || book.id == "clean_code" || book.id == "pragmatic_programmer")) ||
             (cat.contains("novel") && (book.id == "great_gatsby" || book.id == "the_silent_patient" || book.id == "midnight_library" || book.id == "whispering_forest" || book.id == "the_hobbit")) ||
             (cat.contains("sci") && (book.id == "project_hail_mary" || book.id == "dune" || book.id == "quiet_valleys" || book.id == "brief_history_of_time")) ||
@@ -1153,18 +1202,69 @@ object BookRepository {
             (cat.contains("ai") && (book.id == "silent_algorithm" || book.id == "life_3_0" || book.id == "superintelligence"))
         }
 
-        return result.ifEmpty { books.take(4) }
+        return result
     }
 
     fun getBookById(id: String): BookModel {
         return books.find { it.id.equals(id, ignoreCase = true) }
             ?: books.find { it.title.contains(id, ignoreCase = true) }
-            ?: defaultBooks.first()
+            ?: books.firstOrNull()
+            ?: BookModel(
+                id = id.ifEmpty { "empty_id" },
+                title = "Book Title",
+                author = "Author",
+                rating = 0.0,
+                reviewCount = "0 reviews",
+                pagesCount = 0,
+                language = "English",
+                fileSize = "0 MB",
+                coverResId = R.drawable.book_cover_ancient_code,
+                description = "No description available",
+                genres = listOf("General"),
+                pages = emptyList()
+            )
     }
 
     fun getBookByTitle(title: String): BookModel {
         return books.find { it.title.equals(title, ignoreCase = true) }
             ?: books.find { it.title.contains(title, ignoreCase = true) }
-            ?: defaultBooks.first()
+            ?: books.firstOrNull()
+            ?: BookModel(
+                id = "empty_id",
+                title = title.ifEmpty { "Book Title" },
+                author = "Author",
+                rating = 0.0,
+                reviewCount = "0 reviews",
+                pagesCount = 0,
+                language = "English",
+                fileSize = "0 MB",
+                coverResId = R.drawable.book_cover_ancient_code,
+                description = "No description available",
+                genres = listOf("General"),
+                pages = emptyList()
+            )
+    }
+
+    fun getUserRating(context: Context, bookId: String): Double? {
+        val sp = context.getSharedPreferences("UserBookRatings", Context.MODE_PRIVATE)
+        if (sp.contains("rating_$bookId")) {
+            return sp.getFloat("rating_$bookId", 0f).toDouble()
+        }
+        return null
+    }
+
+    fun submitBookRating(context: Context, bookId: String, userRating: Double) {
+        val sp = context.getSharedPreferences("UserBookRatings", Context.MODE_PRIVATE)
+        sp.edit().putFloat("rating_$bookId", userRating.toFloat()).apply()
+
+        loadCustomBooks(context)
+        val currentBook = getBookById(bookId)
+        val baseRating = currentBook.rating
+        val updatedRating = Math.round(((baseRating * 4 + userRating) / 5.0) * 10.0) / 10.0
+        val updatedBook = currentBook.copy(
+            rating = updatedRating
+        )
+        updateBook(context, updatedBook)
     }
 }
+

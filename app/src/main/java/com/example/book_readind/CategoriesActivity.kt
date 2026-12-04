@@ -15,6 +15,9 @@ import com.google.android.material.card.MaterialCardView
 
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class CategoriesActivity : AppCompatActivity() {
 
@@ -41,6 +44,13 @@ class CategoriesActivity : AppCompatActivity() {
     private lateinit var cardBusiness: MaterialCardView
     private lateinit var cardAi: MaterialCardView
 
+    private lateinit var tvUserCountProgramming: android.widget.TextView
+    private lateinit var tvUserCountNovels: android.widget.TextView
+    private lateinit var tvUserCountScience: android.widget.TextView
+    private lateinit var tvUserCountHistory: android.widget.TextView
+    private lateinit var tvUserCountBusiness: android.widget.TextView
+    private lateinit var tvUserCountAi: android.widget.TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -56,7 +66,22 @@ class CategoriesActivity : AppCompatActivity() {
         }
 
         initViews()
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
         setupListeners()
+        setupRealtimeCategoryCounts()
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    val intent = Intent(this@CategoriesActivity, DashboardActivity::class.java)
+                    intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    startActivity(intent)
+                    finish()
+                }
+            }
+        })
     }
 
     private fun initViews() {
@@ -81,12 +106,62 @@ class CategoriesActivity : AppCompatActivity() {
         cardHistory = findViewById(R.id.cardHistory)
         cardBusiness = findViewById(R.id.cardBusiness)
         cardAi = findViewById(R.id.cardAi)
+
+        tvUserCountProgramming = findViewById(R.id.tvUserCountProgramming)
+        tvUserCountNovels = findViewById(R.id.tvUserCountNovels)
+        tvUserCountScience = findViewById(R.id.tvUserCountScience)
+        tvUserCountHistory = findViewById(R.id.tvUserCountHistory)
+        tvUserCountBusiness = findViewById(R.id.tvUserCountBusiness)
+        tvUserCountAi = findViewById(R.id.tvUserCountAi)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
+    }
+
+    private fun setupRealtimeCategoryCounts() {
+        lifecycleScope.launch {
+            com.example.book_readind.firebase.BookFirebaseRepository.getAllBooksLive().collectLatest { allBooks ->
+                val active = allBooks.filter { it.status.isEmpty() || it.status.equals("Active", ignoreCase = true) }
+
+                fun countFor(cat: String): Int {
+                    val catLow = cat.lowercase().trim()
+                    return active.count { b ->
+                        val bCat = b.categoryName.lowercase().trim()
+                        val bId = b.categoryId.lowercase().trim()
+                        bCat.equals(catLow) || bId.equals(catLow) || bCat.contains(catLow) ||
+                        (catLow.contains("program") && bCat.contains("program")) ||
+                        (catLow.contains("novel") && (bCat.contains("novel") || bCat.contains("fiction"))) ||
+                        (catLow.contains("sci") && bCat.contains("sci")) ||
+                        (catLow.contains("hist") && bCat.contains("hist")) ||
+                        (catLow.contains("busi") && bCat.contains("busi")) ||
+                        (catLow.contains("ai") && (bCat.contains("ai") || bCat.contains("intelligence")))
+                    }
+                }
+
+                fun formatCount(count: Int): String = if (count == 1) "1 Book" else "$count Books"
+
+                tvUserCountProgramming.text = formatCount(countFor("Programming"))
+                tvUserCountNovels.text = formatCount(countFor("Novels"))
+                tvUserCountScience.text = formatCount(countFor("Science"))
+                tvUserCountHistory.text = formatCount(countFor("History"))
+                tvUserCountBusiness.text = formatCount(countFor("Business"))
+                tvUserCountAi.text = formatCount(countFor("AI"))
+            }
+        }
     }
 
     private fun setupListeners() {
-        // Top bar back button -> finish
+        // Top bar back button -> return to previous or dashboard
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, DashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         // Drawer clicks
@@ -142,7 +217,6 @@ class CategoriesActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         navProfile.setOnClickListener {
@@ -150,7 +224,6 @@ class CategoriesActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         // Category Cards Clicks
@@ -186,9 +259,7 @@ class CategoriesActivity : AppCompatActivity() {
     }
 
     private fun performLogout() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
-
+        com.example.book_readind.firebase.AuthRepository.logout(this)
         Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show()
         val intent = Intent(this, LoginActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

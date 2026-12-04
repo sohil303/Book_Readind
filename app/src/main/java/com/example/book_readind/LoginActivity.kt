@@ -20,10 +20,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doOnTextChanged
+import androidx.lifecycle.lifecycleScope
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.CategoryFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import com.example.book_readind.models.UserModel
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.launch
 
 class LoginActivity : AppCompatActivity() {
 
@@ -39,13 +46,9 @@ class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Check if user is already logged in
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        val isLoggedIn = sharedPreferences.getBoolean("isLoggedIn", false)
-        if (isLoggedIn) {
-            val intent = Intent(this, DashboardActivity::class.java)
-            startActivity(intent)
-            finish()
+        // Check if user is already logged in via Firebase Auth
+        if (FirebaseManager.isUserLoggedIn) {
+            checkCurrentSessionAndNavigate()
             return
         }
 
@@ -65,6 +68,48 @@ class LoginActivity : AppCompatActivity() {
         setupRegisterFooterSpan()
         setupTextWatchers()
         setupListeners()
+        loadSavedCredentials()
+    }
+
+    private fun checkCurrentSessionAndNavigate() {
+        val uid = FirebaseManager.currentUserId ?: return
+        lifecycleScope.launch {
+            val user = AuthRepository.getUserModel(uid)
+            if (user != null) {
+                if (user.accountStatus.equals("deactivated", ignoreCase = true) ||
+                    user.accountStatus.equals("inactive", ignoreCase = true)) {
+                    AuthRepository.logout()
+                    Toast.makeText(this@LoginActivity, "Account deactivated. Contact Admin.", Toast.LENGTH_LONG).show()
+                    enableEdgeToEdge()
+                    setContentView(R.layout.activity_login)
+                    initViews()
+                    setupRegisterFooterSpan()
+                    setupTextWatchers()
+                    setupListeners()
+                    return@launch
+                }
+                navigateBasedOnRole(user.role)
+            } else {
+                // Default to user dashboard
+                startActivity(Intent(this@LoginActivity, DashboardActivity::class.java))
+                finish()
+            }
+        }
+    }
+
+    private fun navigateBasedOnRole(role: String) {
+        val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val isAdmin = role.equals("admin", ignoreCase = true)
+        sp.edit().putBoolean("isAdmin", isAdmin).putBoolean("isLoggedIn", true).apply()
+
+        if (isAdmin) {
+            val intent = Intent(this, AdminDashboardActivity::class.java)
+            startActivity(intent)
+        } else {
+            val intent = Intent(this, DashboardActivity::class.java)
+            startActivity(intent)
+        }
+        finish()
     }
 
     private fun initViews() {
@@ -78,8 +123,19 @@ class LoginActivity : AppCompatActivity() {
         tvRegisterLink = findViewById(R.id.tvRegisterLink)
     }
 
+    private fun loadSavedCredentials() {
+        val sp = getSharedPreferences("UserSession", Context.MODE_PRIVATE)
+        val remember = sp.getBoolean("remember_me", false)
+        cbRememberMe.isChecked = remember
+        if (remember) {
+            val savedEmail = sp.getString("saved_email", "") ?: ""
+            if (savedEmail.isNotEmpty()) {
+                etEmail.setText(savedEmail)
+            }
+        }
+    }
+
     private fun setupTextWatchers() {
-        // Clear errors automatically when user types
         etEmail.doOnTextChanged { _, _, _, _ ->
             tilEmail.error = null
             tilEmail.isErrorEnabled = false
@@ -123,7 +179,8 @@ class LoginActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         tvForgotPassword.setOnClickListener {
-            Toast.makeText(this, getString(R.string.toast_forgot_password), Toast.LENGTH_SHORT).show()
+            val intent = Intent(this, ForgotPasswordActivity::class.java)
+            startActivity(intent)
         }
 
         btnLogin.setOnClickListener {
@@ -132,7 +189,6 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun performLogin() {
-        // Clear previous errors
         tilEmail.error = null
         tilEmail.isErrorEnabled = false
         tilPassword.error = null
@@ -143,69 +199,96 @@ class LoginActivity : AppCompatActivity() {
 
         var isValid = true
 
-        // Individual field validations
         if (email.isEmpty()) {
-            tilEmail.error = "Email is required"
+            tilEmail.error = "Please enter email"
             isValid = false
-        } else if (!email.equals("admin", ignoreCase = true) && !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            tilEmail.error = "Enter a valid email address"
+        } else if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            tilEmail.error = "Email is not valid"
             isValid = false
         }
 
         if (password.isEmpty()) {
-            tilPassword.error = "Password is required"
+            tilPassword.error = "Please enter password"
             isValid = false
         }
 
-        if (!isValid) {
-            return
+        if (!isValid) return
+
+        // Set Loading state
+        setLoading(true)
+
+        lifecycleScope.launch {
+            val result = AuthRepository.login(email, password)
+            setLoading(false)
+
+            result.fold(
+                onSuccess = { user: UserModel ->
+                    // Save User Data (clear old user's leftover data first)
+                    val spUser = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+                    val editor = spUser.edit()
+                    editor.clear()
+                    editor.putBoolean("isLoggedIn", true)
+                    val isAdmin = user.role.equals("admin", ignoreCase = true)
+                    editor.putBoolean("isAdmin", isAdmin)
+                    editor.putString("userId", user.uid)
+                    if (isAdmin) {
+                        editor.putString("adminName", user.fullName)
+                        editor.putString("adminEmail", user.email)
+                        editor.putString("adminAvatarPath", user.profileImage)
+                    } else {
+                        editor.putString("userName", user.fullName)
+                        editor.putString("userEmail", user.email)
+                        editor.putString("userAvatarPath", user.profileImage)
+                    }
+                    editor.apply()
+
+                    // Save Session
+                    val sp = getSharedPreferences("UserSession", Context.MODE_PRIVATE)
+                    if (cbRememberMe.isChecked) {
+                        sp.edit()
+                            .putBoolean("remember_me", true)
+                            .putString("saved_email", email)
+                            .apply()
+                    } else {
+                        sp.edit().remove("remember_me").remove("saved_email").apply()
+                    }
+
+                    Toast.makeText(this@LoginActivity, "Welcome back, ${user.fullName}!", Toast.LENGTH_SHORT).show()
+                    navigateBasedOnRole(user.role)
+                },
+                onFailure = { error ->
+                    val rawMessage = error.localizedMessage ?: "Login failed."
+                    val lower = rawMessage.lowercase()
+                    when {
+                        lower.contains("deactivated") -> {
+                            tilEmail.error = rawMessage
+                            Toast.makeText(this@LoginActivity, rawMessage, Toast.LENGTH_LONG).show()
+                        }
+                        lower.contains("user-not-found") || lower.contains("no user record") || lower.contains("not registered") || lower.contains("no account") -> {
+                            tilEmail.error = "User is not registered"
+                            Toast.makeText(this@LoginActivity, "User is not registered", Toast.LENGTH_SHORT).show()
+                        }
+                        lower.contains("wrong-password") || lower.contains("invalid-credential") || lower.contains("incorrect password") || lower.contains("password is incorrect") -> {
+                            tilPassword.error = "Password is incorrect"
+                            Toast.makeText(this@LoginActivity, "Password is incorrect", Toast.LENGTH_SHORT).show()
+                        }
+                        lower.contains("valid email") -> {
+                            tilEmail.error = "Email is not valid"
+                            Toast.makeText(this@LoginActivity, "Email is not valid", Toast.LENGTH_SHORT).show()
+                        }
+                        else -> {
+                            tilPassword.error = "Password is incorrect"
+                            Toast.makeText(this@LoginActivity, "Password is incorrect", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            )
         }
+    }
 
-        // Check for Admin Credentials
-        val isAdmin = (email.equals("admin", ignoreCase = true) ||
-                       email.equals("admin@book.com", ignoreCase = true) ||
-                       email.equals("admin@gmail.com", ignoreCase = true) ||
-                       email.equals("admin@admin.com", ignoreCase = true) ||
-                       email.contains("admin", ignoreCase = true)) &&
-                      (password == "admin" || password == "admin123" || password == "123456")
-
-        if (isAdmin) {
-            val intent = Intent(this, AdminDashboardActivity::class.java)
-            startActivity(intent)
-            Toast.makeText(this, "Welcome to BookAdmin Dashboard!", Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
-
-        // Credentials matching from SharedPreferences
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        val storedEmail = sharedPreferences.getString("userEmail", "")?.trim().orEmpty()
-        val storedPassword = sharedPreferences.getString("userPassword", "")?.trim().orEmpty()
-
-        if (storedEmail.isEmpty()) {
-            tilEmail.error = "Email is not registered"
-            return
-        }
-
-        if (!email.equals(storedEmail, ignoreCase = true)) {
-            tilEmail.error = "Email does not match"
-            return
-        }
-
-        if (password != storedPassword) {
-            tilPassword.error = "Password does not match"
-            return
-        }
-
-        // Save login status
-        sharedPreferences.edit()
-            .putBoolean("isLoggedIn", true)
-            .apply()
-
-        // Redirect to DashboardActivity
-        val intent = Intent(this, DashboardActivity::class.java)
-        startActivity(intent)
-        finish()
+    private fun setLoading(loading: Boolean) {
+        btnLogin.isEnabled = !loading
+        btnLogin.text = if (loading) "Authenticating..." else getString(R.string.btn_login)
     }
 
     private fun navigateToRegister() {

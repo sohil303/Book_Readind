@@ -87,18 +87,20 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/tvStreakTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="14-Day Reading Streak! 🔥"
+                            android:text="Reading Milestone! 🔥"
                             android:textColor="#FFFFFF"
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvStreakSubtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="You are in the top 5% of active readers this month."
+                            android:text="Keep reading daily to build streaks and unlock achievements."
                             android:textColor="#BFDBFE"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -123,9 +125,10 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tvBooksReadCount"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="24"
+                        android:text="0"
                         android:textColor="#0F172A"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -152,9 +155,10 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tvHoursReadTotal"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="112"
+                        android:text="0 pgs"
                         android:textColor="#0F172A"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -163,7 +167,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Hours Total"
+                        android:text="Pages Read"
                         android:textColor="#64748B"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -181,18 +185,20 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tvUserLevel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Level 5"
+                        android:text="Level 1"
                         android:textColor="#2563EB"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvUserRank"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Scholar"
+                        android:text="Reader"
                         android:textColor="#64748B"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -209,8 +215,9 @@
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
-            <!-- Badge 1: Bookworm Elite -->
+            <!-- Badge 1: Novice Reader -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardBadge1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
@@ -244,34 +251,38 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/tvBadge1Title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Bookworm Elite"
+                            android:text="Novice Reader"
                             android:textColor="#0F172A"
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvBadge1Desc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Completed 20+ books in a single year"
+                            android:text="Started reading your first book"
                             android:textColor="#64748B"
                             android:textSize="12sp" />
                     </LinearLayout>
 
                     <TextView
+                        android:id="@+id/tvBadge1Status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="UNLOCKED"
-                        android:textColor="#10B981"
+                        android:text="LOCKED"
+                        android:textColor="#94A3B8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Badge 2: Night Owl Scholar -->
+            <!-- Badge 2: Book Finisher -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardBadge2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="10dp"
@@ -294,8 +305,8 @@
                         android:background="@drawable/bg_circle_blue_light"
                         android:contentDescription="Badge"
                         android:padding="8dp"
-                        android:src="@drawable/ic_moon"
-                        app:tint="#2563EB" />
+                        android:src="@drawable/ic_check_circle"
+                        app:tint="#10B981" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -305,27 +316,160 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/tvBadge2Title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Midnight Scholar"
+                            android:text="Book Finisher"
                             android:textColor="#0F172A"
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvBadge2Desc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Read for over 10 hours past 10 PM"
+                            android:text="Completed reading at least 1 book"
                             android:textColor="#64748B"
                             android:textSize="12sp" />
                     </LinearLayout>
 
                     <TextView
+                        android:id="@+id/tvBadge2Status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="UNLOCKED"
-                        android:textColor="#10B981"
+                        android:text="LOCKED"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Badge 3: Avid Scholar -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardBadge3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp"
+                app:strokeColor="#F1F5F9"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_circle_blue_light"
+                        android:contentDescription="Badge"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_trophy"
+                        app:tint="#F59E0B" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvBadge3Title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Avid Scholar"
+                            android:textColor="#0F172A"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBadge3Desc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Complete 3 or more books"
+                            android:textColor="#64748B"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvBadge3Status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="LOCKED"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Badge 4: Page Explorer -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardBadge4"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp"
+                app:strokeColor="#F1F5F9"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_circle_blue_light"
+                        android:contentDescription="Badge"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_library"
+                        app:tint="#6366F1" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvBadge4Title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Page Explorer"
+                            android:textColor="#0F172A"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBadge4Desc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Read 20 or more pages total"
+                            android:textColor="#64748B"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvBadge4Status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="LOCKED"
+                        android:textColor="#94A3B8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>

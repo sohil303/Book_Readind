@@ -14,9 +14,17 @@ import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.FavoriteFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import com.example.book_readind.firebase.UserFirebaseRepository
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class DashboardActivity : AppCompatActivity() {
 
@@ -60,15 +68,19 @@ class DashboardActivity : AppCompatActivity() {
 
         initViews()
         setupRecyclerViews()
-        loadUserData()
-        loadBooksData()
+        setupRealtimeUserData()
+        setupRealtimeBooksData()
         setupListeners()
-    }
 
-    override fun onResume() {
-        super.onResume()
-        loadUserData()
-        loadBooksData()
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    finish()
+                }
+            }
+        })
     }
 
     private fun initViews() {
@@ -96,47 +108,76 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun setupRecyclerViews() {
-        // Horizontal Recent Books
         rvRecentBooks.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         recentBooksAdapter = RecentBooksAdapter(emptyList()) { book ->
             openBookDetail(book)
         }
         rvRecentBooks.adapter = recentBooksAdapter
 
-        // 2-column Grid for Popular Books
         rvPopularBooks.layoutManager = GridLayoutManager(this, 2)
-        popularBooksAdapter = AllBooksAdapter(emptyList()) { book ->
-            openBookDetail(book)
-        }
+        popularBooksAdapter = AllBooksAdapter(
+            bookList = emptyList(),
+            favoriteIds = mutableSetOf(),
+            showFavoriteButton = false,
+            onFavoriteToggle = null,
+            onItemClick = { book ->
+                openBookDetail(book)
+            }
+        )
         rvPopularBooks.adapter = popularBooksAdapter
     }
 
-    private fun loadUserData() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        val name = sharedPreferences.getString("userName", "")?.trim().orEmpty()
-
-        if (name.isNotEmpty()) {
-            tvWelcomeName.text = "Hello $name 👋"
-        } else {
-            tvWelcomeName.text = "Hello, User! 👋"
-        }
-
-        findViewById<TextView>(R.id.tvDrawerUserName)?.text = if (name.isNotEmpty()) name else "John Doe"
+    override fun onResume() {
+        super.onResume()
+        val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val name = sp.getString("userName", "Reader")
+        tvWelcomeName.text = "Hello, $name 👋"
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
     }
 
-    private fun loadBooksData() {
-        BookRepository.loadCustomBooks(this)
-        val allBooks = BookRepository.activeBooks
+    private fun setupRealtimeUserData() {
+        val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val name = sp.getString("userName", "Reader")
+        tvWelcomeName.text = "Hello, $name 👋"
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
 
-        // Recent books: any admin-added custom books appear first with "NEW" badge!
-        recentBooksAdapter.updateBooks(allBooks.take(12))
-
-        // Popular books: grid of other popular books
-        val popularList = if (allBooks.size > 2) allBooks.drop(1).take(8) else allBooks
-        popularBooksAdapter = AllBooksAdapter(popularList) { book ->
-            openBookDetail(book)
+        val uid = FirebaseManager.currentUserId
+        if (uid != null) {
+            lifecycleScope.launch {
+                UserFirebaseRepository.getUserProfileLive(uid).collectLatest { user ->
+                    if (user != null) {
+                        tvWelcomeName.text = "Hello, ${user.fullName} 👋"
+                        NavigationDrawerHelper.setupDrawerHeader(this@DashboardActivity, false)
+                    }
+                }
+            }
         }
-        rvPopularBooks.adapter = popularBooksAdapter
+    }
+
+    private fun setupRealtimeBooksData() {
+        val uid = FirebaseManager.currentUserId.orEmpty()
+        var currentFavIds: Set<String> = emptySet()
+
+        if (uid.isNotEmpty()) {
+            lifecycleScope.launch {
+                FavoriteFirebaseRepository.getUserFavoritesLive(uid).collectLatest { favList ->
+                    currentFavIds = favList.map { it.bookId }.toSet()
+                    val books = BookRepository.activeBooks.distinctBy { it.id }.distinctBy { it.title.trim().lowercase() }
+                    val popularList = if (books.size > 1) books.drop(1).take(8) else emptyList()
+                    popularBooksAdapter.updateBooks(popularList, currentFavIds)
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            BookFirebaseRepository.getAllBooksLive().collectLatest { firebaseBooks ->
+                BookRepository.syncWithFirebaseBooks(firebaseBooks)
+                val allBooks = BookRepository.activeBooks.distinctBy { it.id }.distinctBy { it.title.trim().lowercase() }
+                recentBooksAdapter.updateBooks(allBooks.take(10))
+                val popularList = if (allBooks.size > 1) allBooks.drop(1).take(8) else emptyList()
+                popularBooksAdapter.updateBooks(popularList, currentFavIds)
+            }
+        }
     }
 
     private fun openBookDetail(book: BookModel) {
@@ -189,7 +230,6 @@ class DashboardActivity : AppCompatActivity() {
             performLogout()
         }
 
-        // Search Actions - tapping cardSearch, etSearch, or btnTopSearch opens SearchActivity
         val openSearchAction = View.OnClickListener {
             val intent = Intent(this, SearchActivity::class.java)
             startActivity(intent)
@@ -233,11 +273,16 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun performLogout() {
+        AuthRepository.logout()
         val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
+        sharedPreferences.edit()
+            .putBoolean("isLoggedIn", false)
+            .putBoolean("isAdmin", false)
+            .apply()
 
         Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show()
         val intent = Intent(this, LoginActivity::class.java)
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(intent)
         finish()
     }

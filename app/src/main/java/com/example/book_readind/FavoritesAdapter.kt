@@ -14,12 +14,13 @@ data class FavoriteBookItem(
     val author: String,
     val rating: Double,
     val category: String,
-    val coverResId: Int,
+    val coverResId: Int = R.drawable.book_cover_ancient_code,
+    val coverUrl: String = "",
     var isFavorite: Boolean = true
 )
 
 class FavoritesAdapter(
-    private val favoriteList: MutableList<FavoriteBookItem>,
+    private var favoriteList: MutableList<FavoriteBookItem>,
     private val onBookClick: (FavoriteBookItem) -> Unit,
     private val onReadNowClick: (FavoriteBookItem) -> Unit,
     private val onHeartClick: (FavoriteBookItem, Int) -> Unit
@@ -43,16 +44,18 @@ class FavoritesAdapter(
 
     override fun onBindViewHolder(holder: FavoriteViewHolder, position: Int) {
         val item = favoriteList[position]
-        holder.imgFavCover.setImageResource(item.coverResId)
+        ImageUtils.loadBookCover(holder.itemView.context, item.coverUrl, holder.imgFavCover, item.coverResId)
         holder.tvFavTitle.text = item.title
         holder.tvFavAuthor.text = item.author
-        holder.tvFavRating.text = item.rating.toString()
+        holder.tvFavRating.text = String.format("%.1f", item.rating)
         holder.tvFavCategory.text = item.category
 
         if (item.isFavorite) {
             holder.btnFavHeart.setImageResource(R.drawable.ic_heart_filled_red)
+            holder.btnFavHeart.clearColorFilter()
         } else {
             holder.btnFavHeart.setImageResource(R.drawable.ic_favorites)
+            holder.btnFavHeart.setColorFilter(android.graphics.Color.parseColor("#0F172A"))
         }
 
         holder.itemView.setOnClickListener {
@@ -78,4 +81,9 @@ class FavoritesAdapter(
     }
 
     override fun getItemCount(): Int = favoriteList.size
+
+    fun updateList(newList: List<FavoriteBookItem>) {
+        favoriteList = newList.toMutableList()
+        notifyDataSetChanged()
+    }
 }

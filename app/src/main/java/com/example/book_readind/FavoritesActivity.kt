@@ -10,12 +10,18 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.FavoriteFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class FavoritesActivity : AppCompatActivity() {
 
@@ -48,7 +54,6 @@ class FavoritesActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_favorites)
 
-        // Handle edge-to-edge system insets
         findViewById<View>(R.id.favoritesMain)?.let { mainView ->
             ViewCompat.setOnApplyWindowInsetsListener(mainView) { v, insets ->
                 val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -58,14 +63,28 @@ class FavoritesActivity : AppCompatActivity() {
         }
 
         initViews()
-        loadFavorites()
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
         setupRecyclerView()
+        setupRealtimeFavorites()
         setupListeners()
+
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    val intent = Intent(this@FavoritesActivity, DashboardActivity::class.java)
+                    intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    startActivity(intent)
+                    finish()
+                }
+            }
+        })
     }
 
     override fun onResume() {
         super.onResume()
-        loadFavorites()
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
     }
 
     private fun initViews() {
@@ -76,7 +95,6 @@ class FavoritesActivity : AppCompatActivity() {
         tvSortOrder = findViewById(R.id.tvSortOrder)
         rvFavorites = findViewById(R.id.rvFavorites)
 
-        // Drawer items
         itemDrawerLibrary = findViewById(R.id.itemDrawerLibrary)
         itemDrawerDownloads = findViewById(R.id.itemDrawerDownloads)
         itemDrawerHistory = findViewById(R.id.itemDrawerHistory)
@@ -88,43 +106,6 @@ class FavoritesActivity : AppCompatActivity() {
         navCategories = findViewById(R.id.navCategories)
         navFavorites = findViewById(R.id.navFavorites)
         navProfile = findViewById(R.id.navProfile)
-    }
-
-    private fun loadFavorites() {
-        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-        val savedIds = sp.getStringSet("favorite_ids", emptySet()) ?: emptySet()
-        
-        favoriteBooks.clear()
-        BookRepository.loadCustomBooks(this)
-        
-        val allBooks = BookRepository.activeBooks
-        for (book in allBooks) {
-            if (savedIds.contains(book.id)) {
-                val category = book.genres.firstOrNull() ?: "General"
-                favoriteBooks.add(
-                    FavoriteBookItem(
-                        bookId = book.id,
-                        title = book.title,
-                        author = book.author,
-                        rating = book.rating,
-                        category = category,
-                        coverResId = book.coverResId,
-                        isFavorite = true
-                    )
-                )
-            }
-        }
-        
-        tvSavedCount.text = "${favoriteBooks.size} Saved Books"
-        if (::favoritesAdapter.isInitialized) {
-            favoritesAdapter.notifyDataSetChanged()
-        }
-    }
-
-    private fun saveFavorites() {
-        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-        val activeIds = favoriteBooks.filter { it.isFavorite }.map { it.bookId }.toSet()
-        sp.edit().putStringSet("favorite_ids", activeIds).apply()
     }
 
     private fun setupRecyclerView() {
@@ -143,25 +124,74 @@ class FavoritesActivity : AppCompatActivity() {
                 startActivity(intent)
             },
             onHeartClick = { book, position ->
-                book.isFavorite = !book.isFavorite
-                favoritesAdapter.notifyItemChanged(position)
-                saveFavorites()
-                val msg = if (book.isFavorite) "Added to favorites" else "Removed from favorites"
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                val activeCount = favoriteBooks.count { it.isFavorite }
-                tvSavedCount.text = "$activeCount Saved Books"
+                val pos = if (position in favoriteBooks.indices && favoriteBooks[position].bookId == book.bookId) {
+                    position
+                } else {
+                    favoriteBooks.indexOfFirst { it.bookId == book.bookId }
+                }
+                if (pos != -1) {
+                    favoriteBooks.removeAt(pos)
+                    favoritesAdapter.notifyItemRemoved(pos)
+                    tvSavedCount.text = "${favoriteBooks.size} Saved Books"
+                }
+                val uid = FirebaseManager.currentUserId
+                if (uid != null) {
+                    lifecycleScope.launch {
+                        val fbBook = com.example.book_readind.models.Book(
+                            bookId = book.bookId,
+                            title = book.title,
+                            author = book.author,
+                            coverImage = book.coverUrl,
+                            rating = book.rating
+                        )
+                        FavoriteFirebaseRepository.toggleFavorite(uid, fbBook)
+                    }
+                }
             }
         )
         rvFavorites.layoutManager = LinearLayoutManager(this)
         rvFavorites.adapter = favoritesAdapter
     }
 
+    private fun setupRealtimeFavorites() {
+        val uid = FirebaseManager.currentUserId
+        if (uid != null) {
+            lifecycleScope.launch {
+                FavoriteFirebaseRepository.getUserFavoritesLive(uid).collectLatest { favList ->
+                    favoriteBooks.clear()
+                    for (fav in favList) {
+                        favoriteBooks.add(
+                            FavoriteBookItem(
+                                bookId = fav.bookId,
+                                title = fav.bookTitle,
+                                author = fav.bookAuthor,
+                                rating = fav.bookRating,
+                                category = "Favorite",
+                                coverUrl = fav.bookCoverImage,
+                                isFavorite = true
+                            )
+                        )
+                    }
+                    tvSavedCount.text = "${favoriteBooks.size} Saved Books"
+                    favoritesAdapter.notifyDataSetChanged()
+                }
+            }
+        } else {
+            tvSavedCount.text = "0 Saved Books"
+        }
+    }
+
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, DashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
-        // Drawer clicks
         itemDrawerLibrary.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             startActivity(Intent(this, MyLibraryActivity::class.java))
@@ -189,6 +219,7 @@ class FavoritesActivity : AppCompatActivity() {
 
         itemDrawerLogout.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
+            AuthRepository.logout()
             val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
             sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
             val intent = Intent(this, LoginActivity::class.java)
@@ -207,10 +238,9 @@ class FavoritesActivity : AppCompatActivity() {
         tvSortOrder.setOnClickListener {
             favoriteBooks.reverse()
             favoritesAdapter.notifyDataSetChanged()
-            Toast.makeText(this, "List sorted", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Sorted", Toast.LENGTH_SHORT).show()
         }
 
-        // Bottom Navigation
         navHome.setOnClickListener {
             val intent = Intent(this, DashboardActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -225,11 +255,10 @@ class FavoritesActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         navFavorites.setOnClickListener {
-            // Already on Favorites
+            // Already here
         }
 
         navProfile.setOnClickListener {
@@ -237,7 +266,6 @@ class FavoritesActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
     }
 }

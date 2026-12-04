@@ -14,16 +14,26 @@ import androidx.core.view.GravityCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.lifecycleScope
+import com.example.book_readind.firebase.AuthRepository
+import com.example.book_readind.firebase.FirebaseManager
+import com.example.book_readind.firebase.ReadingFirebaseRepository
+import com.example.book_readind.firebase.UserFirebaseRepository
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class ProfileActivity : AppCompatActivity() {
 
     private lateinit var drawerLayout: DrawerLayout
     private lateinit var btnBack: ImageView
     private lateinit var btnSearch: ImageView
+    private lateinit var imgProfileAvatar: ImageView
     private lateinit var btnEditAvatar: View
 
     private lateinit var tvProfileName: TextView
     private lateinit var tvProfileEmail: TextView
+    private lateinit var tvProfileLibraryCount: TextView
+    private lateinit var tvProfileAchievementsBadge: TextView
 
     // Action Menu items
     private lateinit var btnMenuEditProfile: LinearLayout
@@ -37,6 +47,7 @@ class ProfileActivity : AppCompatActivity() {
     private lateinit var itemDrawerHistory: LinearLayout
     private lateinit var itemDrawerSettings: LinearLayout
     private lateinit var itemDrawerHelp: LinearLayout
+    private lateinit var itemDrawerLogout: LinearLayout
 
     // Bottom Navigation
     private lateinit var navHome: LinearLayout
@@ -49,7 +60,6 @@ class ProfileActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_profile)
 
-        // Handle edge-to-edge system insets
         findViewById<View>(R.id.profileMain)?.let { mainView ->
             ViewCompat.setOnApplyWindowInsetsListener(mainView) { v, insets ->
                 val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -59,23 +69,35 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         initViews()
-        loadUserData()
+        reloadProfileData()
+        setupRealtimeUserData()
         setupListeners()
-    }
 
-    override fun onResume() {
-        super.onResume()
-        loadUserData()
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    val intent = Intent(this@ProfileActivity, DashboardActivity::class.java)
+                    intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    startActivity(intent)
+                    finish()
+                }
+            }
+        })
     }
 
     private fun initViews() {
         drawerLayout = findViewById(R.id.drawerLayout)
         btnBack = findViewById(R.id.btnBack)
         btnSearch = findViewById(R.id.btnSearch)
+        imgProfileAvatar = findViewById(R.id.imgProfileAvatar)
         btnEditAvatar = findViewById(R.id.btnEditAvatar)
 
         tvProfileName = findViewById(R.id.tvProfileName)
         tvProfileEmail = findViewById(R.id.tvProfileEmail)
+        tvProfileLibraryCount = findViewById(R.id.tvProfileLibraryCount)
+        tvProfileAchievementsBadge = findViewById(R.id.tvProfileAchievementsBadge)
 
         btnMenuEditProfile = findViewById(R.id.btnMenuEditProfile)
         btnMenuMyLibrary = findViewById(R.id.btnMenuMyLibrary)
@@ -87,6 +109,7 @@ class ProfileActivity : AppCompatActivity() {
         itemDrawerHistory = findViewById(R.id.itemDrawerHistory)
         itemDrawerSettings = findViewById(R.id.itemDrawerSettings)
         itemDrawerHelp = findViewById(R.id.itemDrawerHelp)
+        itemDrawerLogout = findViewById(R.id.itemDrawerLogout)
 
         navHome = findViewById(R.id.navHome)
         navCategories = findViewById(R.id.navCategories)
@@ -94,21 +117,59 @@ class ProfileActivity : AppCompatActivity() {
         navProfile = findViewById(R.id.navProfile)
     }
 
-    private fun loadUserData() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        val name = sharedPreferences.getString("userName", "")?.trim().orEmpty()
-        val email = sharedPreferences.getString("userEmail", "")?.trim().orEmpty()
+    override fun onResume() {
+        super.onResume()
+        reloadProfileData()
+    }
 
-        tvProfileName.text = if (name.isNotEmpty()) name else "John Doe"
-        tvProfileEmail.text = if (email.isNotEmpty()) email else "john.doe@example.com"
+    private fun reloadProfileData() {
+        val sp = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        val name = sp.getString("userName", "Reader")
+        val email = sp.getString("userEmail", "reader@example.com")
+        val avatar = sp.getString("userAvatarPath", null)
 
-        // Also update drawer header if present
-        findViewById<TextView>(R.id.tvDrawerUserName)?.text = tvProfileName.text
+        tvProfileName.text = name
+        tvProfileEmail.text = email
+        ImageUtils.loadAvatarIntoImageView(this, avatar, imgProfileAvatar)
+        NavigationDrawerHelper.setupDrawerHeader(this, false)
+    }
+
+    private fun setupRealtimeUserData() {
+        val uid = FirebaseManager.currentUserId
+        if (uid != null) {
+            lifecycleScope.launch {
+                UserFirebaseRepository.getUserProfileLive(uid).collectLatest { user ->
+                    if (user != null) {
+                        tvProfileName.text = user.fullName
+                        tvProfileEmail.text = user.email
+                        ImageUtils.loadAvatarIntoImageView(this@ProfileActivity, user.profileImage, imgProfileAvatar)
+                        NavigationDrawerHelper.setupDrawerHeader(this@ProfileActivity, false)
+                    }
+                }
+            }
+            lifecycleScope.launch {
+                ReadingFirebaseRepository.getUserReadingHistoryLive(uid).collectLatest { list ->
+                    val count = list.size
+                    tvProfileLibraryCount.text = if (count == 1) "1 Book" else "$count Books"
+                    val completed = list.count { it.readingProgress >= 95 || it.currentPage >= it.totalPages }
+                    val level = 1 + (completed / 2)
+                    tvProfileAchievementsBadge.text = "Level $level"
+                }
+            }
+        } else {
+            reloadProfileData()
+        }
     }
 
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = Intent(this, DashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         btnSearch.setOnClickListener {
@@ -118,32 +179,29 @@ class ProfileActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
         }
 
-        // Edit Profile Triggers
         val openEditProfileAction = View.OnClickListener {
             val intent = Intent(this, EditProfileActivity::class.java)
+            intent.putExtra("is_admin", false)
             startActivity(intent)
         }
         btnMenuEditProfile.setOnClickListener(openEditProfileAction)
         btnEditAvatar.setOnClickListener(openEditProfileAction)
+        imgProfileAvatar.setOnClickListener(openEditProfileAction)
 
-        // My Library
         btnMenuMyLibrary.setOnClickListener {
             val intent = Intent(this, MyLibraryActivity::class.java)
             startActivity(intent)
         }
 
-        // Achievements
         btnMenuAchievements.setOnClickListener {
             val intent = Intent(this, AchievementsActivity::class.java)
             startActivity(intent)
         }
 
-        // Logout
         btnMenuLogout.setOnClickListener {
             performLogout()
         }
 
-        // Drawer Menu Items
         itemDrawerLibrary.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             startActivity(Intent(this, MyLibraryActivity::class.java))
@@ -173,7 +231,11 @@ class ProfileActivity : AppCompatActivity() {
             startActivity(Intent(this, HelpActivity::class.java))
         }
 
-        // Bottom Navigation
+        itemDrawerLogout.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            performLogout()
+        }
+
         navHome.setOnClickListener {
             val intent = Intent(this, DashboardActivity::class.java)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -188,7 +250,6 @@ class ProfileActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         navFavorites.setOnClickListener {
@@ -196,18 +257,15 @@ class ProfileActivity : AppCompatActivity() {
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
-            finish()
         }
 
         navProfile.setOnClickListener {
-            // Already on Profile
+            // Already here
         }
     }
 
     private fun performLogout() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
-
+        AuthRepository.logout(this)
         Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show()
         val intent = Intent(this, LoginActivity::class.java)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK

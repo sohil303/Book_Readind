@@ -2,6 +2,7 @@ package com.example.book_readind
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -13,8 +14,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.book_readind.firebase.BookFirebaseRepository
+import com.example.book_readind.firebase.FavoriteFirebaseRepository
+import com.example.book_readind.firebase.FirebaseManager
+import com.example.book_readind.firebase.ReviewFirebaseRepository
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class BookDetailActivity : AppCompatActivity() {
 
@@ -29,6 +37,20 @@ class BookDetailActivity : AppCompatActivity() {
     private lateinit var btnFavorite: MaterialCardView
     private lateinit var imgFavoriteHeart: ImageView
 
+    // Rating Views
+    private lateinit var cardRateBook: MaterialCardView
+    private lateinit var rateStar1: ImageView
+    private lateinit var rateStar2: ImageView
+    private lateinit var rateStar3: ImageView
+    private lateinit var rateStar4: ImageView
+    private lateinit var rateStar5: ImageView
+    private lateinit var tvUserRatingStatus: TextView
+
+    // Genre Tag Views
+    private lateinit var tvGenre1: TextView
+    private lateinit var tvGenre2: TextView
+    private lateinit var tvGenre3: TextView
+
     // Bottom Navigation
     private lateinit var navHome: LinearLayout
     private lateinit var navCategories: LinearLayout
@@ -37,6 +59,8 @@ class BookDetailActivity : AppCompatActivity() {
 
     private var isExpanded = false
     private var isFavorited = false
+    private var isAdminUser = false
+    private var hasUserRated = false
     private lateinit var currentBook: BookModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +94,18 @@ class BookDetailActivity : AppCompatActivity() {
         btnFavorite = findViewById(R.id.btnFavorite)
         imgFavoriteHeart = findViewById(R.id.imgFavoriteHeart)
 
+        cardRateBook = findViewById(R.id.cardRateBook)
+        rateStar1 = findViewById(R.id.rateStar1)
+        rateStar2 = findViewById(R.id.rateStar2)
+        rateStar3 = findViewById(R.id.rateStar3)
+        rateStar4 = findViewById(R.id.rateStar4)
+        rateStar5 = findViewById(R.id.rateStar5)
+        tvUserRatingStatus = findViewById(R.id.tvUserRatingStatus)
+
+        tvGenre1 = findViewById(R.id.tvGenre1)
+        tvGenre2 = findViewById(R.id.tvGenre2)
+        tvGenre3 = findViewById(R.id.tvGenre3)
+
         navHome = findViewById(R.id.navHome)
         navCategories = findViewById(R.id.navCategories)
         navFavorites = findViewById(R.id.navFavorites)
@@ -77,7 +113,6 @@ class BookDetailActivity : AppCompatActivity() {
     }
 
     private fun loadBookData() {
-        BookRepository.loadCustomBooks(this)
         val idExtra = intent.getStringExtra("book_id").orEmpty()
         val titleExtra = intent.getStringExtra("book_title").orEmpty()
 
@@ -90,11 +125,26 @@ class BookDetailActivity : AppCompatActivity() {
         }
 
         val imgCover: ImageView = findViewById(R.id.imgBookCover)
-        imgCover.setImageResource(currentBook.coverResId)
+        var isShowingFront = true
+        ImageUtils.loadBookCover(this, currentBook.frontCoverUri, imgCover, currentBook.coverResId)
+
+        // Allow tapping book cover to toggle between Front and Back cover
+        if (!currentBook.backCoverUri.isNullOrEmpty()) {
+            findViewById<View>(R.id.cardCoverLarge)?.setOnClickListener {
+                isShowingFront = !isShowingFront
+                val coverToShow = if (isShowingFront) currentBook.frontCoverUri else currentBook.backCoverUri
+                ImageUtils.loadBookCover(this, coverToShow, imgCover, currentBook.coverResId)
+                Toast.makeText(this, if (isShowingFront) "Showing Front Cover" else "Showing Back Cover", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         tvBookDetailTitle.text = currentBook.title
         tvBookDetailAuthor.text = currentBook.author
-        tvRatingReviews.text = "${currentBook.rating} (${currentBook.reviewCount})"
+        if (currentBook.rating <= 0.0) {
+            tvRatingReviews.text = "No ratings yet"
+        } else {
+            tvRatingReviews.text = "${String.format("%.1f", currentBook.rating)} (${currentBook.reviewCount})"
+        }
 
         findViewById<TextView>(R.id.tvMetricPages).text = currentBook.pagesCount.toString()
         findViewById<TextView>(R.id.tvMetricLanguage).text = currentBook.language
@@ -102,10 +152,139 @@ class BookDetailActivity : AppCompatActivity() {
 
         tvBookDescription.text = currentBook.description
 
-        val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-        val savedIds = sp.getStringSet("favorite_ids", emptySet()) ?: emptySet()
-        isFavorited = savedIds.contains(currentBook.id)
-        updateFavoriteUI()
+        val genres = currentBook.genres
+        tvGenre1.visibility = if (genres.isNotEmpty()) View.VISIBLE else View.GONE
+        if (genres.isNotEmpty()) tvGenre1.text = genres[0]
+
+        tvGenre2.visibility = if (genres.size > 1) View.VISIBLE else View.GONE
+        if (genres.size > 1) tvGenre2.text = genres[1]
+
+        tvGenre3.visibility = if (genres.size > 2) View.VISIBLE else View.GONE
+        if (genres.size > 2) tvGenre3.text = genres[2]
+
+        val userPrefs = getSharedPreferences("UserData", Context.MODE_PRIVATE)
+        isAdminUser = userPrefs.getBoolean("isAdmin", false) || intent.getBooleanExtra("is_admin", false)
+
+        if (isAdminUser) {
+            cardRateBook.visibility = View.GONE
+            btnFavorite.visibility = View.GONE
+        } else {
+            cardRateBook.visibility = View.VISIBLE
+            btnFavorite.visibility = View.VISIBLE
+            setupRatingListener()
+            setupFavoriteListener()
+        }
+    }
+
+    private fun setupFavoriteListener() {
+        val uid = FirebaseManager.currentUserId
+        if (uid != null) {
+            lifecycleScope.launch {
+                FavoriteFirebaseRepository.isFavoriteLive(uid, currentBook.id).collectLatest { fav ->
+                    isFavorited = fav
+                    updateFavoriteUI()
+                }
+            }
+        }
+    }
+
+    private fun checkUserRating() {
+        val uid = FirebaseManager.currentUserId ?: return
+        val sp = getSharedPreferences("UserBookRatings", Context.MODE_PRIVATE)
+        val localRating = sp.getInt("user_rated_${currentBook.id}_$uid", 0)
+        if (localRating > 0) {
+            hasUserRated = true
+            updateRatingStarsUI(localRating)
+            tvUserRatingStatus.text = "You rated this book $localRating / 5 ⭐"
+            disableRatingStars()
+            return
+        }
+
+        lifecycleScope.launch {
+            val review = ReviewFirebaseRepository.getUserReviewForBook(uid, currentBook.id)
+            if (review != null) {
+                val r = review.rating.toInt().coerceIn(1, 5)
+                hasUserRated = true
+                sp.edit().putInt("user_rated_${currentBook.id}_$uid", r).apply()
+                updateRatingStarsUI(r)
+                tvUserRatingStatus.text = "You rated this book $r / 5 ⭐"
+                disableRatingStars()
+            }
+        }
+    }
+
+    private fun disableRatingStars() {
+        val stars = listOf(rateStar1, rateStar2, rateStar3, rateStar4, rateStar5)
+        stars.forEach { star ->
+            star.isClickable = false
+        }
+    }
+
+    private fun setupRatingListener() {
+        checkUserRating()
+        val stars = listOf(rateStar1, rateStar2, rateStar3, rateStar4, rateStar5)
+        stars.forEachIndexed { index, starView ->
+            starView.setOnClickListener {
+                if (hasUserRated) {
+                    Toast.makeText(this, "You have already rated this book! ⭐", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val rating = index + 1
+                val uid = FirebaseManager.currentUserId
+                if (uid == null) {
+                    Toast.makeText(this, "Please log in to rate", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                lifecycleScope.launch {
+                    val result = ReviewFirebaseRepository.submitReview(
+                        bookId = currentBook.id,
+                        bookTitle = currentBook.title,
+                        rating = rating.toDouble(),
+                        reviewText = "Rated $rating stars"
+                    )
+
+                    result.fold(
+                        onSuccess = {
+                            hasUserRated = true
+                            val sp = getSharedPreferences("UserBookRatings", Context.MODE_PRIVATE)
+                            sp.edit().putInt("user_rated_${currentBook.id}_$uid", rating).apply()
+                            updateRatingStarsUI(rating)
+                            tvUserRatingStatus.text = "You rated this book $rating / 5 ⭐"
+                            disableRatingStars()
+                            if (tvRatingReviews.text.toString().contains("No ratings", ignoreCase = true)) {
+                                tvRatingReviews.text = "${String.format("%.1f", rating.toDouble())} (1 review)"
+                            }
+                            Toast.makeText(this@BookDetailActivity, "Rating saved successfully! ⭐", Toast.LENGTH_SHORT).show()
+                        },
+                        onFailure = { err ->
+                            if (err.localizedMessage?.contains("already reviewed", ignoreCase = true) == true) {
+                                hasUserRated = true
+                                val sp = getSharedPreferences("UserBookRatings", Context.MODE_PRIVATE)
+                                sp.edit().putInt("user_rated_${currentBook.id}_$uid", rating).apply()
+                                updateRatingStarsUI(rating)
+                                tvUserRatingStatus.text = "You rated this book $rating / 5 ⭐"
+                                disableRatingStars()
+                                Toast.makeText(this@BookDetailActivity, "You have already rated this book! ⭐", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(this@BookDetailActivity, err.localizedMessage ?: "Failed to save rating", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateRatingStarsUI(rating: Int) {
+        val stars = listOf(rateStar1, rateStar2, rateStar3, rateStar4, rateStar5)
+        for (i in stars.indices) {
+            if (i < rating) {
+                stars[i].setImageResource(R.drawable.ic_star_gold)
+            } else {
+                stars[i].setImageResource(R.drawable.ic_star_empty)
+            }
+        }
     }
 
     private fun updateFavoriteUI() {
@@ -116,22 +295,27 @@ class BookDetailActivity : AppCompatActivity() {
             btnFavorite.strokeColor = ContextCompat.getColor(this, R.color.favorite_red)
         } else {
             imgFavoriteHeart.setImageResource(R.drawable.ic_favorites)
-            imgFavoriteHeart.setColorFilter(ContextCompat.getColor(this, R.color.favorite_red))
+            imgFavoriteHeart.setColorFilter(Color.parseColor("#0F172A"))
             btnFavorite.setCardBackgroundColor(ContextCompat.getColor(this, R.color.white))
-            btnFavorite.strokeColor = ContextCompat.getColor(this, R.color.favorite_red)
+            btnFavorite.strokeColor = Color.parseColor("#CBD5E1")
         }
     }
 
     private fun setupListeners() {
         btnBack.setOnClickListener {
-            finish()
+            if (isTaskRoot) {
+                val intent = if (isAdminUser) Intent(this, AdminBooksActivity::class.java) else Intent(this, DashboardActivity::class.java)
+                startActivity(intent)
+                finish()
+            } else {
+                finish()
+            }
         }
 
         btnOptions.setOnClickListener {
-            Toast.makeText(this, "Options clicked", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Book: ${currentBook.title}", Toast.LENGTH_SHORT).show()
         }
 
-        // Toggle Read More / Read Less
         tvReadMore.setOnClickListener {
             isExpanded = !isExpanded
             if (isExpanded) {
@@ -143,33 +327,48 @@ class BookDetailActivity : AppCompatActivity() {
             }
         }
 
-        // Read Now button -> open BookReadingActivity with book ID
         btnReadNow.setOnClickListener {
             val intent = Intent(this, BookReadingActivity::class.java)
             intent.putExtra("book_id", currentBook.id)
             intent.putExtra("book_title", currentBook.title)
+            intent.putExtra("book_pdf_uri", currentBook.pdfUri ?: "")
+            intent.putExtra("is_admin", isAdminUser)
             startActivity(intent)
         }
 
-        // Favorite Toggle
         btnFavorite.setOnClickListener {
-            isFavorited = !isFavorited
-            val sp = getSharedPreferences("UserFavorites", Context.MODE_PRIVATE)
-            val savedIds = sp.getStringSet("favorite_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
-            if (isFavorited) {
-                savedIds.add(currentBook.id)
-                Toast.makeText(this, "Added to Favorites", Toast.LENGTH_SHORT).show()
-            } else {
-                savedIds.remove(currentBook.id)
-                Toast.makeText(this, "Removed from Favorites", Toast.LENGTH_SHORT).show()
+            val uid = FirebaseManager.currentUserId
+            if (uid == null) {
+                Toast.makeText(this, "Please log in to add favorites", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
             }
-            sp.edit().putStringSet("favorite_ids", savedIds).apply()
-            updateFavoriteUI()
+
+            lifecycleScope.launch {
+                val fbBook = com.example.book_readind.models.Book(
+                    bookId = currentBook.id,
+                    title = currentBook.title,
+                    author = currentBook.author,
+                    coverImage = currentBook.frontCoverUri ?: "",
+                    rating = currentBook.rating
+                )
+                val result = FavoriteFirebaseRepository.toggleFavorite(uid, fbBook)
+                result.fold(
+                    onSuccess = { added ->
+                        isFavorited = added
+                        updateFavoriteUI()
+                        val msg = if (added) "Added to Favorites ❤️" else "Removed from Favorites"
+                        Toast.makeText(this@BookDetailActivity, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = { err ->
+                        Toast.makeText(this@BookDetailActivity, err.localizedMessage, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
         }
 
-        // Bottom Navigation
         navHome.setOnClickListener {
-            val intent = Intent(this, DashboardActivity::class.java)
+            val targetClass = if (isAdminUser) AdminDashboardActivity::class.java else DashboardActivity::class.java
+            val intent = Intent(this, targetClass)
             intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             startActivity(intent)
             @Suppress("DEPRECATION")
@@ -178,7 +377,8 @@ class BookDetailActivity : AppCompatActivity() {
         }
 
         navCategories.setOnClickListener {
-            val intent = Intent(this, CategoriesActivity::class.java)
+            val targetClass = if (isAdminUser) AdminCategoriesActivity::class.java else CategoriesActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -186,7 +386,8 @@ class BookDetailActivity : AppCompatActivity() {
         }
 
         navFavorites.setOnClickListener {
-            val intent = Intent(this, FavoritesActivity::class.java)
+            val targetClass = if (isAdminUser) AdminBooksActivity::class.java else FavoritesActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
@@ -194,22 +395,12 @@ class BookDetailActivity : AppCompatActivity() {
         }
 
         navProfile.setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
+            val targetClass = if (isAdminUser) AdminProfileActivity::class.java else ProfileActivity::class.java
+            val intent = Intent(this, targetClass)
             startActivity(intent)
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
             finish()
         }
-    }
-
-    private fun performLogout() {
-        val sharedPreferences = getSharedPreferences("UserData", Context.MODE_PRIVATE)
-        sharedPreferences.edit().putBoolean("isLoggedIn", false).apply()
-
-        Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show()
-        val intent = Intent(this, LoginActivity::class.java)
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        startActivity(intent)
-        finish()
     }
 }
